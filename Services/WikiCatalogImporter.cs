@@ -18,6 +18,7 @@ public sealed partial class WikiCatalogImporter(
     ILogger<WikiCatalogImporter> logger)
 {
     private const int PageBatchSize = 50;
+    private const long MaximumImageBytes = 10 * 1024 * 1024;
 
     private static readonly CategoryRoot[] CategoryRoots =
     [
@@ -49,7 +50,7 @@ public sealed partial class WikiCatalogImporter(
             discoveredPages.Values.Count(page => page.EntityKind != "quest"),
             discoveredPages.Values.Count(page => page.EntityKind == "quest"));
 
-        await ImportPagesAsync(discoveredPages, cancellationToken);
+        await ImportPagesAsync(discoveredPages, cancellationToken, forceImageRefresh: true);
         await ProcessPendingPagesAsync(cancellationToken);
         await traderPriceSyncClient.SyncPricesAsync(cancellationToken);
     }
@@ -145,7 +146,8 @@ public sealed partial class WikiCatalogImporter(
 
     private async Task ImportPagesAsync(
         IReadOnlyDictionary<long, PageTarget> targets,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool forceImageRefresh = false)
     {
         var pageIds = targets.Keys.ToArray();
         var importedCount = 0;
@@ -155,6 +157,45 @@ public sealed partial class WikiCatalogImporter(
             cancellationToken.ThrowIfCancellationRequested();
             var batchIds = pageIds.Skip(offset).Take(PageBatchSize).ToArray();
             var pageContents = await apiClient.GetPageContentsAsync(batchIds, cancellationToken);
+            var infoboxes = pageContents.ToDictionary(
+                page => page.PageId,
+                page => WikiCatalogParser.ParseInfobox(page.Wikitext));
+            var imageFileCandidates = new Dictionary<long, (string? Inspector, string? Icon)>();
+            foreach (var page in pageContents)
+            {
+                if (!targets.ContainsKey(page.PageId)
+                    || infoboxes[page.PageId] is not { } infobox
+                    || IsQuestPage(page.Wikitext, infobox)
+                    || infobox.TemplateName.Contains("quest", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                imageFileCandidates[page.PageId] = (
+                    WikiCatalogParser.GetInfoboxImageFileName(infobox, "image", page.Title),
+                    WikiCatalogParser.GetInfoboxImageFileName(infobox, "icon", page.Title));
+            }
+
+            var fileImageUrls = await apiClient.GetFileImageUrlsAsync(
+                imageFileCandidates.Values
+                    .SelectMany(candidates => new[] { candidates.Inspector, candidates.Icon })
+                    .OfType<string>(),
+                cancellationToken);
+            var imageUrlsByPageId = new Dictionary<long, string>();
+            foreach (var (pageId, candidates) in imageFileCandidates)
+            {
+                if (candidates.Inspector is { } inspector
+                    && fileImageUrls.TryGetValue(inspector, out var inspectorUrl))
+                {
+                    imageUrlsByPageId[pageId] = inspectorUrl;
+                }
+                else if (candidates.Icon is { } icon
+                    && fileImageUrls.TryGetValue(icon, out var iconUrl))
+                {
+                    imageUrlsByPageId[pageId] = iconUrl;
+                }
+            }
+
             var images = new List<(long PageId, string Url, bool ForceRefresh)>();
             var itemPageIdsToReplace = new List<long>();
 
@@ -170,6 +211,21 @@ public sealed partial class WikiCatalogImporter(
                 .ToDictionaryAsync(quest => quest.PageId, cancellationToken);
             var statCategories = await dbContext.StatCategories
                 .ToDictionaryAsync(category => category.Key, cancellationToken);
+            var returnedPageIds = pageContents.Select(page => page.PageId).ToHashSet();
+
+            foreach (var missingPageId in batchIds.Where(pageId => !returnedPageIds.Contains(pageId)))
+            {
+                if (trackedPages.TryGetValue(missingPageId, out var missingSourcePage))
+                {
+                    dbContext.WikiSourcePages.Remove(missingSourcePage);
+                    trackedPages.Remove(missingPageId);
+                    itemRows.Remove(missingPageId);
+                    questRows.Remove(missingPageId);
+                    logger.LogWarning(
+                        "Removed missing Tarkov Wiki page {PageId} from the local catalog.",
+                        missingPageId);
+                }
+            }
 
             foreach (var page in pageContents)
             {
@@ -178,18 +234,7 @@ public sealed partial class WikiCatalogImporter(
                     continue;
                 }
 
-                var infobox = WikiCatalogParser.ParseInfobox(page.Wikitext);
-                var isQuest = target.EntityKind == "quest";
-                if (isQuest && !IsQuestPage(page.Wikitext, infobox))
-                {
-                    continue;
-                }
-
-                if (!isQuest && (infobox is null || infobox.TemplateName.Contains("quest", StringComparison.OrdinalIgnoreCase)))
-                {
-                    continue;
-                }
-
+                var infobox = infoboxes[page.PageId];
                 if (!trackedPages.TryGetValue(page.PageId, out var sourcePage))
                 {
                     sourcePage = new WikiSourcePage { PageId = page.PageId };
@@ -197,19 +242,52 @@ public sealed partial class WikiCatalogImporter(
                     dbContext.WikiSourcePages.Add(sourcePage);
                 }
 
-                var imageNeedsRefresh = sourcePage.ImportedRevisionId != page.RevisionId
-                    || !itemRows.TryGetValue(page.PageId, out var existingItem)
-                    || !StringComparer.Ordinal.Equals(existingItem.ImageSourceUrl, page.ImageUrl);
-                sourcePage.NamespaceId = page.NamespaceId;
-                sourcePage.Title = page.Title;
-                sourcePage.CanonicalUrl = BuildCanonicalUrl(page.Title);
-                sourcePage.EntityKind = target.EntityKind;
-                sourcePage.ImportedRevisionId = page.RevisionId;
-                sourcePage.ImportedRevisionAtUtc = page.RevisionAtUtc;
-                sourcePage.PendingRevisionId = null;
-                sourcePage.PendingRevisionAtUtc = null;
-                sourcePage.ImportedDataHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(page.Wikitext)));
-                sourcePage.LastImportedAtUtc = DateTimeOffset.UtcNow;
+                var isQuest = IsQuestPage(page.Wikitext, infobox);
+                var isItem = infobox is not null
+                    && !infobox.TemplateName.Contains("quest", StringComparison.OrdinalIgnoreCase);
+                if (!isQuest && !isItem)
+                {
+                    UpdateSourcePage(sourcePage, page, "ignored");
+                    if (itemRows.TryGetValue(page.PageId, out var ignoredItem))
+                    {
+                        dbContext.CatalogItems.Remove(ignoredItem);
+                        itemRows.Remove(page.PageId);
+                    }
+
+                    if (questRows.TryGetValue(page.PageId, out var ignoredQuest))
+                    {
+                        dbContext.QuestRecords.Remove(ignoredQuest);
+                        questRows.Remove(page.PageId);
+                    }
+
+                    logger.LogWarning(
+                        "Retired Tarkov Wiki page {PageId} from the catalog because its latest content no longer matches an item or quest.",
+                        page.PageId);
+                    continue;
+                }
+
+                var effectiveTarget = isQuest
+                    ? new PageTarget("quest", "quest", target.Priority)
+                    : new PageTarget("item", target.EntityKind == "quest" ? "item" : target.CategoryKey, target.Priority);
+
+                if (isQuest && itemRows.TryGetValue(page.PageId, out var reclassifiedItem))
+                {
+                    dbContext.CatalogItems.Remove(reclassifiedItem);
+                    itemRows.Remove(page.PageId);
+                }
+                else if (!isQuest && questRows.TryGetValue(page.PageId, out var reclassifiedQuest))
+                {
+                    dbContext.QuestRecords.Remove(reclassifiedQuest);
+                    questRows.Remove(page.PageId);
+                }
+
+                imageUrlsByPageId.TryGetValue(page.PageId, out var imageUrl);
+                itemRows.TryGetValue(page.PageId, out var existingItem);
+                var imageNeedsRefresh = forceImageRefresh
+                    || sourcePage.ImportedRevisionId != page.RevisionId
+                    || existingItem is null
+                    || !StringComparer.Ordinal.Equals(existingItem.ImageSourceUrl, imageUrl);
+                UpdateSourcePage(sourcePage, page, effectiveTarget.EntityKind);
 
                 if (isQuest)
                 {
@@ -217,7 +295,7 @@ public sealed partial class WikiCatalogImporter(
                 }
                 else
                 {
-                    var item = UpsertItem(dbContext, page, sourcePage, target, infobox!, itemRows);
+                    var item = UpsertItem(dbContext, page, sourcePage, effectiveTarget, infobox!, imageUrl, itemRows);
                     itemPageIdsToReplace.Add(page.PageId);
 
                     foreach (var parsedStat in infobox!.Stats.GroupBy(stat => stat.Key).Select(group => group.First()))
@@ -260,9 +338,9 @@ public sealed partial class WikiCatalogImporter(
                         });
                     }
 
-                    if (page.ImageUrl is not null)
+                    if (imageUrl is not null)
                     {
-                        images.Add((page.PageId, page.ImageUrl, imageNeedsRefresh));
+                        images.Add((page.PageId, imageUrl, imageNeedsRefresh));
                     }
                 }
 
@@ -295,6 +373,7 @@ public sealed partial class WikiCatalogImporter(
         WikiSourcePage sourcePage,
         PageTarget target,
         ParsedInfobox infobox,
+        string? imageUrl,
         IDictionary<long, CatalogItem> existingItems)
     {
         if (!existingItems.TryGetValue(page.PageId, out var item))
@@ -310,9 +389,29 @@ public sealed partial class WikiCatalogImporter(
         item.GameItemId = infobox.Fields.TryGetValue("node", out var gameItemId)
             ? WikiCatalogParser.CleanMarkup(gameItemId)
             : null;
-        item.ImageSourceUrl = page.ImageUrl;
+        if (imageUrl is null
+            || !StringComparer.Ordinal.Equals(item.ImageSourceUrl, imageUrl))
+        {
+            item.ImageStorageKey = null;
+        }
+
+        item.ImageSourceUrl = imageUrl;
         item.RequirementsJson = BuildRequirements(infobox.Fields);
         return item;
+    }
+
+    private static void UpdateSourcePage(WikiSourcePage sourcePage, WikiPageContent page, string entityKind)
+    {
+        sourcePage.NamespaceId = page.NamespaceId;
+        sourcePage.Title = page.Title;
+        sourcePage.CanonicalUrl = BuildCanonicalUrl(page.Title);
+        sourcePage.EntityKind = entityKind;
+        sourcePage.ImportedRevisionId = page.RevisionId;
+        sourcePage.ImportedRevisionAtUtc = page.RevisionAtUtc;
+        sourcePage.PendingRevisionId = null;
+        sourcePage.PendingRevisionAtUtc = null;
+        sourcePage.ImportedDataHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(page.Wikitext)));
+        sourcePage.LastImportedAtUtc = DateTimeOffset.UtcNow;
     }
 
     private static void UpsertQuest(
@@ -366,14 +465,17 @@ public sealed partial class WikiCatalogImporter(
                 request.Headers.Referrer = new Uri("https://escapefromtarkov.fandom.com/");
                 using var response = await httpClientFactory
                     .CreateClient("tarkov-wiki")
-                    .SendAsync(request, cancellationToken);
+                    .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
                 response.EnsureSuccessStatusCode();
 
                 var extension = GetImageExtension(response.Content.Headers.ContentType?.MediaType, image.Url);
                 var storageKey = $"{image.PageId}{extension}";
                 var imagePath = Path.Combine(_imageDirectory, storageKey);
-                var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-                await File.WriteAllBytesAsync(imagePath, bytes, cancellationToken);
+                await BoundedImageWriter.WriteAsync(
+                    response.Content,
+                    imagePath,
+                    MaximumImageBytes,
+                    cancellationToken);
 
                 if (itemRows.TryGetValue(image.PageId, out var item))
                 {
@@ -383,6 +485,10 @@ public sealed partial class WikiCatalogImporter(
             catch (HttpRequestException exception)
             {
                 logger.LogWarning(exception, "Could not download the Tarkov Wiki image for page {PageId}.", image.PageId);
+            }
+            catch (InvalidDataException exception)
+            {
+                logger.LogWarning(exception, "Skipped an invalid or oversized Tarkov Wiki image for page {PageId}.", image.PageId);
             }
             finally
             {
