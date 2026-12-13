@@ -89,6 +89,43 @@ public static partial class WikiCatalogParser
         return null;
     }
 
+    public static string? GetInfoboxImageFileName(
+        ParsedInfobox infobox,
+        string fieldName,
+        string pageTitle)
+    {
+        if (!infobox.Fields.TryGetValue(fieldName, out var rawValue)
+            || string.IsNullOrWhiteSpace(rawValue))
+        {
+            return null;
+        }
+
+        var fileLink = FileLinkRegex().Match(rawValue);
+        var fileName = fileLink.Success
+            ? fileLink.Groups[1].Value
+            : CleanMarkup(rawValue);
+        fileName = fileName.Replace("{{PAGENAME}}", pageTitle, StringComparison.OrdinalIgnoreCase).Trim();
+        if (fileName.Contains("{{", StringComparison.Ordinal)
+            || fileName.Contains("}}", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var optionSeparator = fileName.IndexOf('|');
+        if (optionSeparator >= 0)
+        {
+            fileName = fileName[..optionSeparator].Trim();
+        }
+
+        if (fileName.StartsWith("File:", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("Image:", StringComparison.OrdinalIgnoreCase))
+        {
+            fileName = fileName[(fileName.IndexOf(':') + 1)..].Trim();
+        }
+
+        return fileName.Length == 0 ? null : fileName;
+    }
+
     public static string CleanMarkup(string value)
     {
         var clean = value
@@ -313,6 +350,9 @@ public static partial class WikiCatalogParser
 
     [GeneratedRegex(@"<br\s*/?\s*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BreakTagRegex();
+
+    [GeneratedRegex(@"\[\[\s*(?:File|Image)\s*:\s*([^\]|]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FileLinkRegex();
 
     [GeneratedRegex(@"<[^>]+>", RegexOptions.CultureInvariant)]
     private static partial Regex HtmlTagRegex();
