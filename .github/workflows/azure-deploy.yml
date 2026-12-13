@@ -3,8 +3,7 @@
 name: Deploy to Azure
 
 on:
-  push:
-    branches: [main]
+  # Push trigger disabled: the Blazor app was removed (rework T1). Deleted in T8.
   workflow_dispatch:
 
 permissions:

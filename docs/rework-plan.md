@@ -195,6 +195,7 @@ Vanilla JS (ES modules, no framework, no build step) in `/web/public`:
 
 - README: what the project is, the architecture diagram (text), local dev steps, how to trigger the rounds pipeline, and costs.
 - Smoke checklist, run on production. The coordinator checks what curl can check; the **[Gil]** items need a real browser and phone: the page loads; the round matches in two browsers on two devices; votes appear in percentages; **[Gil]** locking and unlocking a phone reconnects the socket; the manifest's `coveredUntilUtc` is at least 12 h ahead.
+- Once `10000hours.meme` serves from Cloudflare: delete `.github/workflows/azure-deploy.yml`, and **remind Gil to stop/delete the Azure App Service `10000hours` (Sweden Central)** so he stops paying for it.
 - Delete leftovers: `docs/catalog-data.md` sections that describe the old Blazor flow (update them instead).
 
 ### T9 — (future) Hidden answer key + leaderboard
