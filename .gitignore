@@ -6,3 +6,4 @@ obj/
 App_Data/
 *.db-shm
 *.db-wal
+out/
