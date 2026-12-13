@@ -2,7 +2,7 @@
 
 ## Storage
 
-SQLite lives at `App_Data/5000Hours.db` by default. Override `Catalog:DatabasePath` for a persistent production volume. Item images are downloaded as 256-pixel thumbnails under `App_Data/images`; the database stores each item's source image URL and a relative storage key, not the image bytes.
+SQLite lives at `src/TenThousandHours.Generator/App_Data/10000Hours.db` by default. Override `Catalog:DatabasePath` for a persistent production volume. Item images are downloaded as 256-pixel thumbnails under `App_Data/images` (next to the database); the database stores each item's source image URL and a relative storage key, not the image bytes.
 
 - `WikiSourcePages` uses the MediaWiki page ID as its stable key and tracks the imported revision, latest pending revision, and content hash.
 - `CatalogItems` stores an item's name, item category, Tarkov game-item ID, image references, and requirements. The game-item ID links Wiki pages to the price feed without fuzzy name matching.
@@ -17,13 +17,13 @@ Requirements, objectives, and rewards are arrays of typed objects. For example, 
 
 ## Initial Tarkov Wiki import
 
-From the `5000Hours` project folder, run:
+From the `src/TenThousandHours.Generator` folder, run:
 
 ```powershell
-dotnet run -- --import-tarkov-wiki
+dotnet run -- import
 ```
 
-This command discovers item categories (including nested subcategories), weapons, ammunition, weapon mods, gear, medical supplies, food, armor, and quests through the Tarkov Wiki MediaWiki API. It imports page IDs, revisions, source URLs, infobox statistics and requirements, quest descriptions/objectives/rewards, and item images. It exits when the import completes; run `dotnet run` separately to start the website. Importing again refreshes the discovered pages and is safe to repeat.
+This command discovers item categories (including nested subcategories), weapons, ammunition, weapon mods, gear, medical supplies, food, armor, and quests through the Tarkov Wiki MediaWiki API. It imports page IDs, revisions, source URLs, infobox statistics and requirements, quest descriptions/objectives/rewards, and item images. It exits when the import completes. Run `dotnet run -- sync` to refresh an existing catalog (it runs the import instead when the database is empty). Importing again refreshes the discovered pages and is safe to repeat.
 
 The importer retains each page's revision ID, source URL, and original statistic text. Values that cannot be parsed as a single number remain text rather than being guessed. Numeric values are normalized for recognized units such as item weight. Images retain their source URL and are stored separately from SQLite. Verify the wiki's current content and image license before redistributing imported data or assets.
 
@@ -36,7 +36,7 @@ The source is the Tarkov Wiki's MediaWiki API. The initial import creates one `W
 Trader offers come from Tarkov.dev's public JSON data: [`regular/items`](https://json.tarkov.dev/regular/items) provides `sellToTrader` offers (what a trader pays the player) and `buyFromTrader` offers (what the player pays a trader), while [`regular/traders_en`](https://json.tarkov.dev/regular/traders_en) maps trader IDs to English names. Prices are matched using the Wiki infobox `node` ID and Tarkov.dev item ID. The source currency is retained (for example, Peacekeeper prices are shown in USD); converted RUB values are used only when the source currency amount is unavailable. Purchase offers retain their minimum trader level. Ref buyback offers are omitted from quiz questions. Each successful sync replaces the stored trader-offer rows as one database transaction; an unavailable or malformed feed does not erase the previous prices. The initial Wiki import and daily update both refresh prices. To refresh prices without re-importing the Wiki, run:
 
 ```powershell
-dotnet run -- --sync-tarkov-prices
+dotnet run -- prices
 ```
 
 Run the Wiki import once after updating to populate game-item IDs before using the price-only command.
