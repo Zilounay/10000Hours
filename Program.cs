@@ -69,6 +69,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     var dbContextFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<CatalogDbContext>>();
     await using var dbContext = await dbContextFactory.CreateDbContextAsync();
     await dbContext.Database.MigrateAsync();
+    
 }
 
 if (importWikiRequested)
@@ -135,13 +136,21 @@ app.MapGet("/catalog-images/{pageId:long}", async (
     }
 
     httpContext.Response.Headers["X-Content-Type-Options"] = "nosniff";
-    httpContext.Response.Headers["Cache-Control"] = "public, max-age=86400";
+    httpContext.Response.Headers["Cache-Control"] = "public, max-age=0, must-revalidate";
+
     if (contentType == "image/svg+xml")
     {
         httpContext.Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
     }
 
-    return Results.File(imagePath, contentType);
+    var fileInfo = new FileInfo(imagePath);
+    var entityTag = new Microsoft.Net.Http.Headers.EntityTagHeaderValue(
+        $"\"{fileInfo.Length:x}-{fileInfo.LastWriteTimeUtc.Ticks:x}\"");
+    return Results.File(
+        imagePath,
+        contentType,
+        lastModified: new DateTimeOffset(fileInfo.LastWriteTimeUtc, TimeSpan.Zero),
+        entityTag: entityTag);
 });
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
