@@ -53,6 +53,7 @@ public sealed partial class WikiCatalogImporter(
             discoveredPages.Values.Count(page => page.EntityKind == "quest"));
 
         await ImportPagesAsync(discoveredPages, cancellationToken);
+        await SyncActiveFlagsAsync(discoveredPages.Keys, cancellationToken);
         await ProcessPendingPagesAsync(cancellationToken);
         await traderPriceSyncClient.SyncPricesAsync(cancellationToken);
     }
@@ -60,6 +61,7 @@ public sealed partial class WikiCatalogImporter(
     public async Task DiscoverAndImportNewPagesAsync(CancellationToken cancellationToken)
     {
         var discoveredPages = await DiscoverPagesAsync(cancellationToken);
+        await SyncActiveFlagsAsync(discoveredPages.Keys, cancellationToken);
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var trackedIds = await dbContext.WikiSourcePages
             .Select(page => page.PageId)
@@ -272,14 +274,22 @@ public sealed partial class WikiCatalogImporter(
                 importedCount++;
             }
 
-            if (itemPageIdsToReplace.Count > 0)
+            // Delete and re-insert wiki stats in one transaction. Only rows with an empty ContextKey are
+            // wiki rows; the "trader:" price rows (non-empty ContextKey) must survive a re-import.
+            await using (var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken))
             {
-                await dbContext.ItemStats
-                    .Where(stat => itemPageIdsToReplace.Contains(stat.ItemPageId))
-                    .ExecuteDeleteAsync(cancellationToken);
+                if (itemPageIdsToReplace.Count > 0)
+                {
+                    await dbContext.ItemStats
+                        .Where(stat => itemPageIdsToReplace.Contains(stat.ItemPageId)
+                            && stat.ContextKey == string.Empty)
+                        .ExecuteDeleteAsync(cancellationToken);
+                }
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
             }
 
-            await dbContext.SaveChangesAsync(cancellationToken);
             await DownloadImagesAsync(images, itemRows, cancellationToken);
             logger.LogInformation(
                 "Imported {ImportedCount} of {CandidateCount} Tarkov Wiki pages.",
@@ -309,6 +319,8 @@ public sealed partial class WikiCatalogImporter(
 
         item.SourcePage = sourcePage;
         item.Name = page.Title;
+        item.ShortName = FindShortName(infobox.Fields);
+        item.IsActive = true;
         item.CategoryKey = target.CategoryKey;
         item.GameItemId = infobox.Fields.TryGetValue("node", out var gameItemId)
             ? WikiCatalogParser.CleanMarkup(gameItemId)
@@ -316,6 +328,68 @@ public sealed partial class WikiCatalogImporter(
         item.ImageSourceUrl = page.ImageUrl;
         item.RequirementsJson = BuildRequirements(infobox.Fields);
         return item;
+    }
+
+    private static string? FindShortName(IReadOnlyDictionary<string, string> fields)
+    {
+        foreach (var key in new[] { "short name", "shortname", "short_name", "short" })
+        {
+            if (fields.TryGetValue(key, out var raw))
+            {
+                var cleaned = WikiCatalogParser.CleanMarkup(raw);
+                if (cleaned.Length > 0)
+                {
+                    return cleaned;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // Items that no wiki category lists any more are marked inactive so the generator skips them.
+    // Items that reappear are reactivated. A discovery that found nothing is treated as a failure.
+    private async Task SyncActiveFlagsAsync(
+        IReadOnlyCollection<long> discoveredPageIds,
+        CancellationToken cancellationToken)
+    {
+        if (discoveredPageIds.Count == 0)
+        {
+            logger.LogWarning("Wiki discovery found no pages; leaving item IsActive flags unchanged.");
+            return;
+        }
+
+        var discovered = discoveredPageIds.ToHashSet();
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var flags = await dbContext.CatalogItems
+            .AsNoTracking()
+            .Select(item => new { item.PageId, item.IsActive })
+            .ToListAsync(cancellationToken);
+        var toDeactivate = flags.Where(f => f.IsActive && !discovered.Contains(f.PageId)).Select(f => f.PageId).ToArray();
+        var toActivate = flags.Where(f => !f.IsActive && discovered.Contains(f.PageId)).Select(f => f.PageId).ToArray();
+
+        foreach (var chunk in toDeactivate.Chunk(500))
+        {
+            await dbContext.CatalogItems
+                .Where(item => chunk.Contains(item.PageId))
+                .ExecuteUpdateAsync(set => set.SetProperty(item => item.IsActive, false), cancellationToken);
+        }
+
+        foreach (var chunk in toActivate.Chunk(500))
+        {
+            await dbContext.CatalogItems
+                .Where(item => chunk.Contains(item.PageId))
+                .ExecuteUpdateAsync(set => set.SetProperty(item => item.IsActive, true), cancellationToken);
+        }
+
+        if (toDeactivate.Length > 0 || toActivate.Length > 0)
+        {
+            logger.LogInformation(
+                "Marked {Inactive} items inactive and {Active} items active again.",
+                toDeactivate.Length,
+                toActivate.Length);
+            questionGenerator.RefreshCatalog();
+        }
     }
 
     private static void UpsertQuest(
@@ -383,8 +457,9 @@ public sealed partial class WikiCatalogImporter(
                     item.ImageStorageKey = Path.Combine("images", storageKey).Replace('\\', '/');
                 }
             }
-            catch (HttpRequestException exception)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                // One bad image (HTTP error, timeout, unsupported URL, disk error) must not abort the import.
                 logger.LogWarning(exception, "Could not download the Tarkov Wiki image for page {PageId}.", image.PageId);
             }
             finally
