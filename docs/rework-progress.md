@@ -3,7 +3,7 @@
 The coordinator updates this file after every ticket. Format: ticket · status (todo / done / blocked) · model used · one-line note.
 
 - T0 · todo · Gil + coordinator ·
-- T1 · todo · haiku ·
+- T1 · done · haiku · generator console app (import|sync|prices), Blazor removed, renamed; build+test green
 - T2 · todo · sonnet ·
 - T3 · todo · sonnet ·
 - T4 · todo · sonnet ·
