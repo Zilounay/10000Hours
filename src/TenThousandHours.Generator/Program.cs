@@ -2,13 +2,14 @@ using TenThousandHours.Configuration;
 using TenThousandHours.Data;
 using TenThousandHours.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-const string usage = "Usage: dotnet run -- <import|sync|prices|sample [count]>";
+const string usage = "Usage: dotnet run -- <import|sync|prices|sample [count]|export --out <dir> [--from <utc hour>] [--until <utc hour>] [--manifest <path or url>]>";
 
 if (args.Length == 0 || !IsKnownCommand(args[0]))
 {
@@ -52,6 +53,7 @@ builder.Services.AddSingleton<TarkovTraderPriceSyncClient>();
 builder.Services.AddSingleton<WikiCatalogImporter>();
 builder.Services.AddSingleton<QuizQuestionGenerator>();
 builder.Services.AddSingleton<CatalogSyncJob>();
+builder.Services.AddSingleton<RoundExporter>();
 
 using var host = builder.Build();
 var logger = host.Services.GetRequiredService<ILogger<CatalogSyncJob>>();
@@ -77,6 +79,9 @@ try
         case "sample":
             await PrintSampleAsync(host.Services.GetRequiredService<QuizQuestionGenerator>(), args);
             break;
+        case "export":
+            await RunExportAsync(host.Services, builder.Configuration, builder.Environment.ContentRootPath);
+            break;
         case "prices":
             await job.SyncPricesAsync(CancellationToken.None);
             break;
@@ -91,7 +96,86 @@ catch (Exception exception)
 }
 
 static bool IsKnownCommand(string value) =>
-    value is "import" or "sync" or "prices" or "sample";
+    value is "import" or "sync" or "prices" or "sample" or "export";
+
+static async Task RunExportAsync(IServiceProvider services, IConfiguration configuration, string contentRoot)
+{
+    var outSetting = configuration["out"];
+    if (string.IsNullOrWhiteSpace(outSetting))
+    {
+        throw new ArgumentException("export requires --out <dir>.");
+    }
+
+    var outputDirectory = Path.GetFullPath(outSetting);
+    var imageDirectory = Path.GetFullPath(
+        configuration["Catalog:ImageDirectory"] ?? Path.Combine("App_Data", "images"),
+        contentRoot);
+    var fromHour = ParseUtcHour(configuration["from"], "--from");
+    var untilHour = ParseUtcHour(configuration["until"], "--until");
+    var manifest = await LoadManifestAsync(configuration["manifest"]);
+
+    var result = await services.GetRequiredService<RoundExporter>().ExportAsync(
+        outputDirectory, imageDirectory, DateTime.UtcNow, fromHour, untilHour, manifest, CancellationToken.None);
+    Console.WriteLine(result.CoveredUntilUtc is { } covered
+        ? $"Exported {result.HoursWritten} hour(s) ({result.HoursSkipped} already existed), "
+            + $"{result.ImagesCopied} image(s) copied. Covered until {RoundExporter.FormatUtc(covered)}."
+        : "Nothing to export.");
+}
+
+static DateTime? ParseUtcHour(string? value, string name)
+{
+    if (string.IsNullOrWhiteSpace(value))
+    {
+        return null;
+    }
+
+    var culture = System.Globalization.CultureInfo.InvariantCulture;
+    var styles = System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal;
+    if (DateTime.TryParseExact(value, "yyyyMMddHH", culture, styles, out var parsed)
+        || DateTime.TryParse(value, culture, styles, out parsed))
+    {
+        return DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+    }
+
+    throw new ArgumentException($"{name} must be a UTC time such as 2026-12-14T06:00:00Z or 2026121406.");
+}
+
+// A missing manifest (file not found / HTTP 404) means "first run"; any other failure aborts the export.
+static async Task<Manifest?> LoadManifestAsync(string? source)
+{
+    if (string.IsNullOrWhiteSpace(source))
+    {
+        return null;
+    }
+
+    string json;
+    if (Uri.TryCreate(source, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+    {
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("10000Hours/1.0 (+https://10000hours.meme)");
+        using var response = await client.GetAsync(uri);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        json = await response.Content.ReadAsStringAsync();
+    }
+    else
+    {
+        var path = Path.GetFullPath(source);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        json = await File.ReadAllTextAsync(path);
+    }
+
+    return RoundExporter.ParseManifest(json)
+        ?? throw new InvalidOperationException("The manifest is empty or invalid.");
+}
 
 // Debug command: prints generated questions for consecutive rounds so a human can check they read well.
 static async Task PrintSampleAsync(QuizQuestionGenerator generator, string[] args)
