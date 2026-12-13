@@ -4,7 +4,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 
 - T0 · todo · Gil + coordinator ·
 - T1 · done · haiku · generator console app (import|sync|prices), Blazor removed, renamed; build+test green
-- T2 · todo · sonnet ·
+- T2 · done · sonnet · names, price ranks, re-import, image errors, IsActive + tests (28 pass)
 - T3 · todo · sonnet ·
 - T4 · todo · sonnet ·
 - T5 · todo · opus ·
