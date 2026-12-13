@@ -20,6 +20,8 @@ public sealed class CatalogItem
     public long PageId { get; set; }
     public WikiSourcePage SourcePage { get; set; } = null!;
     public string Name { get; set; } = string.Empty;
+    public string? ShortName { get; set; }
+    public bool IsActive { get; set; } = true;
     public string CategoryKey { get; set; } = string.Empty;
     public string? GameItemId { get; set; }
     public string? ImageSourceUrl { get; set; }

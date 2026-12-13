@@ -22,7 +22,7 @@ public static partial class WikiCatalogParser
     private static readonly HashSet<string> NonStatFields = new(StringComparer.OrdinalIgnoreCase)
     {
         "image", "image size", "icon", "icon size", "map", "map image", "id", "node",
-        "name", "caption", "logo", "image caption"
+        "name", "short name", "shortname", "short_name", "caption", "logo", "image caption"
     };
 
     public static ParsedInfobox? ParseInfobox(string wikitext)

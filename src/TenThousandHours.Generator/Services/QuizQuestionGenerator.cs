@@ -36,9 +36,6 @@ public sealed class QuizQuestionGenerator
         "armor_points", "bullet_velocity", "caliber", "capacity", "damage", "healing",
         "penetration", "stack_size", "vendor_price", "trader_buy_price", "weight"
     };
-    private static readonly Regex NumericTokenRegex = new(
-        @"(?<!\d)(?:\d+(?:\.\d+)?|\.\d+)(?!\d)",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex WhitespaceRegex = new(
         @"\s+",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -182,7 +179,7 @@ public sealed class QuizQuestionGenerator
         await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
         var stats = await dbContext.ItemStats
             .AsNoTracking()
-            .Where(stat => stat.NumericValue != null
+            .Where(stat => stat.Item.IsActive && stat.NumericValue != null
                 && stat.StatCategory.ComparisonMode == "numeric"
                 && !ExcludedStatKeys.Contains(stat.StatCategoryKey)
                 && !stat.StatCategoryKey.Contains("moa")
@@ -197,6 +194,7 @@ public sealed class QuizQuestionGenerator
             .Select(stat => new NumericStat(
                 stat.ItemPageId,
                 stat.Item.Name,
+                stat.Item.ShortName,
                 stat.Item.CategoryKey,
                 stat.Item.ImageStorageKey != null,
                 stat.StatCategoryKey,
@@ -223,12 +221,13 @@ public sealed class QuizQuestionGenerator
         await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
         var stats = await dbContext.ItemStats
             .AsNoTracking()
-            .Where(stat => (stat.StatCategoryKey == "caliber" || stat.StatCategoryKey == "calibre")
+            .Where(stat => stat.Item.IsActive && (stat.StatCategoryKey == "caliber" || stat.StatCategoryKey == "calibre")
                 && (stat.OriginalValue != null || stat.TextValue != null))
             .OrderBy(stat => stat.ItemPageId)
             .Select(stat => new CaliberStat(
                 stat.ItemPageId,
                 stat.Item.Name,
+                stat.Item.ShortName,
                 stat.Item.CategoryKey,
                 stat.Item.ImageStorageKey != null,
                 stat.OriginalValue ?? stat.TextValue ?? string.Empty))
@@ -401,68 +400,71 @@ public sealed class QuizQuestionGenerator
 
     private static List<AnswerOption> GeneratePriceAnswerOptions(double value, string currency, Random random)
     {
-        var roundingIncrement = GetPriceRoundingIncrement(value, currency);
-        var correctValue = Math.Max(roundingIncrement, RoundToIncrement(value, roundingIncrement));
-        var baselinePrice = StringComparer.OrdinalIgnoreCase.Equals(currency, "RUB") ? 8_000 : 50;
-        var spread = Math.Min(value * 0.8, baselinePrice * Math.Pow(value / baselinePrice, 0.7));
-        var profiles = new[]
-        {
-            new[] { -0.45, 0.3, 0.8 },
-            new[] { -0.75, -0.25, 0.5 },
-            new[] { -0.55, 0.25, 0.7 }
-        };
-        var offsets = profiles[random.Next(profiles.Length)];
-
-        var values = new List<double> { correctValue };
-        foreach (var offset in offsets)
-        {
-            var candidate = RoundToIncrement(Math.Max(roundingIncrement, value + spread * offset), roundingIncrement);
-            if (candidate > 0 && !values.Contains(candidate))
-            {
-                values.Add(candidate);
-            }
-        }
-
-        var fallbackOffsets = new[] { -1d, 1d, -1.5, 1.5, -2d, 2d };
-        foreach (var offset in fallbackOffsets)
-        {
-            if (values.Count == 4)
-            {
-                break;
-            }
-
-            var candidate = RoundToIncrement(Math.Max(roundingIncrement, value + spread * offset), roundingIncrement);
-            if (candidate > 0 && !values.Contains(candidate))
-            {
-                values.Add(candidate);
-            }
-        }
-
-        for (var distance = 1; values.Count < 4; distance++)
-        {
-            var lower = correctValue - roundingIncrement * distance;
-            if (lower > 0 && !values.Contains(lower))
-            {
-                values.Add(lower);
-            }
-
-            if (values.Count == 4)
-            {
-                break;
-            }
-
-            var higher = correctValue + roundingIncrement * distance;
-            if (!values.Contains(higher))
-            {
-                values.Add(higher);
-            }
-        }
-
-        return values
-            .Select(price => new AnswerOption(
+        var (prices, correctIndex) = BuildPriceChoices(value, currency, random);
+        return prices
+            .Select((price, index) => new AnswerOption(
                 new QuizAnswerOption(FormatApproximatePrice(price, currency)),
-                price == correctValue))
+                index == correctIndex))
             .ToList();
+    }
+
+    /// <summary>
+    /// Four distinct prices in ascending order. The correct price's rank (0 = lowest .. 3 = highest) is drawn
+    /// uniformly from the RNG, then the distractors are built below and above it. If the value is too small to
+    /// fit that many cheaper options, the rank is lowered to what fits.
+    /// </summary>
+    internal static (double[] Prices, int CorrectIndex) BuildPriceChoices(double value, string currency, Random random)
+    {
+        var increment = GetPriceRoundingIncrement(value, currency);
+        var correct = Math.Max(increment, RoundToIncrement(value, increment));
+        var rank = random.Next(4);
+
+        var lower = BuildPriceSteps(correct, increment, rank, descending: true, random);
+        rank = lower.Count;
+        var upper = BuildPriceSteps(correct, increment, 3 - rank, descending: false, random);
+
+        // An upper side can always be filled, so lower.Count + upper.Count == 3 here.
+        var prices = lower.AsEnumerable().Reverse().Append(correct).Concat(upper).ToArray();
+        return (prices, rank);
+    }
+
+    private static List<double> BuildPriceSteps(
+        double start,
+        double increment,
+        int count,
+        bool descending,
+        Random random)
+    {
+        var steps = new List<double>();
+        var exact = start;
+        var last = start;
+        for (var attempt = 0; steps.Count < count && attempt < 40; attempt++)
+        {
+            var factor = 1.25 + random.NextDouble() * 0.5;
+            exact = descending ? exact / factor : exact * factor;
+            var candidate = RoundToIncrement(exact, increment);
+            var valid = descending
+                ? candidate >= increment && candidate < last
+                : candidate > last;
+            if (valid)
+            {
+                steps.Add(candidate);
+                last = candidate;
+            }
+            else if (descending && exact < increment)
+            {
+                break;
+            }
+        }
+
+        // Upper side must always be completable: fall back to fixed increments.
+        while (!descending && steps.Count < count)
+        {
+            last += increment;
+            steps.Add(last);
+        }
+
+        return steps;
     }
 
     private static List<double> GenerateRoundNumberDistractors(double value, bool nonNegative, Random random)
@@ -532,7 +534,7 @@ public sealed class QuizQuestionGenerator
 
         Shuffle(answers, random);
         return new GeneratedQuizQuestion(
-            $"What caliber is {GetQuestionItemDisplayName(item.Name, item.Value)}?",
+            $"What caliber is {GetCaliberQuestionItemName(item)}?",
             answers.Select(answer => answer.Option).ToArray(),
             answers.FindIndex(answer => answer.IsCorrect),
             item.HasImage ? item.ItemPageId : null);
@@ -617,55 +619,46 @@ public sealed class QuizQuestionGenerator
     private static bool IsWholeNumber(double value) =>
         Math.Abs(value - Math.Round(value)) < 0.0000001;
 
-    private static string GetQuestionItemDisplayName(NumericStat item) =>
-        GetQuestionItemDisplayName(item.Name, item.OriginalValue, item.Value);
-
-    private static string GetQuestionItemDisplayName(string name, string? answerValue) =>
-        GetQuestionItemDisplayName(name, answerValue, null);
-
-    private static string GetQuestionItemDisplayName(string name, string? answerValue, double? numericAnswer)
+    private static string GetCaliberQuestionItemName(CaliberStat item)
     {
-        if (!string.IsNullOrWhiteSpace(answerValue))
-        {
-            name = Regex.Replace(
-                name,
-                Regex.Escape(answerValue),
-                " ",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        }
-
-        name = NumericTokenRegex.Replace(name, match =>
-        {
-            var token = match.Value;
-            return double.TryParse(
-                    token,
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture,
-                    out var number)
-                && numericAnswer.HasValue
-                && Math.Abs(number - numericAnswer.Value) < 0.0000001
-                    ? " "
-                    : match.Value;
-        });
-
-        var words = WhitespaceRegex.Replace(name, " ")
-            .Trim(' ', '-', '.', ',', ':', ';', '(', ')', '[', ']')
+        var name = GetQuestionItemDisplayName(item.Name, item.ShortName, item.Value);
+        var answer = item.Value.Replace('×', 'x').ToLowerInvariant();
+        var kept = name
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(word => !word.Any(char.IsDigit))
-            .Take(3)
+            .Where(token => token.Length < 3
+                || !token.Any(char.IsDigit)
+                || !answer.StartsWith(token.ToLowerInvariant(), StringComparison.Ordinal))
             .ToArray();
-        if (words.Length == 0)
+        return kept.Length == 0 ? name : string.Join(' ', kept);
+    }
+
+    private static string GetQuestionItemDisplayName(NumericStat item) =>
+        GetQuestionItemDisplayName(item.Name, item.ShortName, item.OriginalValue);
+
+    /// <summary>
+    /// The name shown in a question. Uses the wiki short name when there is one; otherwise the full name with
+    /// only the exact answer value removed (as a whole word). Never returns a placeholder.
+    /// </summary>
+    internal static string GetQuestionItemDisplayName(string name, string? shortName, string? answerValue)
+    {
+        if (!string.IsNullOrWhiteSpace(shortName))
         {
-            return "this item";
+            return WhitespaceRegex.Replace(shortName, " ").Trim();
         }
 
-        var shortName = string.Join(' ', words);
-        if (shortName.Length > 40)
+        var fullName = WhitespaceRegex.Replace(name, " ").Trim();
+        if (string.IsNullOrWhiteSpace(answerValue))
         {
-            shortName = $"{shortName[..37].TrimEnd()}...";
+            return fullName;
         }
 
-        return shortName;
+        var stripped = Regex.Replace(
+            fullName,
+            $@"(?<!\S){Regex.Escape(answerValue.Trim())}(?!\S)",
+            " ",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        stripped = WhitespaceRegex.Replace(stripped, " ").Trim(' ', '-', ',', ':', ';');
+        return stripped.Length == 0 ? fullName : stripped;
     }
 
     private static string FormatValue(double value, StatGroup group) =>
@@ -766,6 +759,7 @@ public sealed class QuizQuestionGenerator
     private sealed record NumericStat(
         long ItemPageId,
         string Name,
+        string? ShortName,
         string CategoryKey,
         bool HasImage,
         string StatKey,
@@ -779,6 +773,7 @@ public sealed class QuizQuestionGenerator
     private sealed record CaliberStat(
         long ItemPageId,
         string Name,
+        string? ShortName,
         string CategoryKey,
         bool HasImage,
         string Value);

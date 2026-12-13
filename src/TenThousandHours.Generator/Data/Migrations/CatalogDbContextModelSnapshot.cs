@@ -39,6 +39,11 @@ namespace TenThousandHours.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -46,6 +51,10 @@ namespace TenThousandHours.Data.Migrations
 
                     b.Property<string>("RequirementsJson")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ShortName")
+                        .HasMaxLength(300)
                         .HasColumnType("TEXT");
 
                     b.HasKey("PageId");

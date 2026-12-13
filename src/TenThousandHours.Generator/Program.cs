@@ -8,7 +8,7 @@ using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-const string usage = "Usage: dotnet run -- <import|sync|prices>";
+const string usage = "Usage: dotnet run -- <import|sync|prices|sample [count]>";
 
 if (args.Length == 0 || !IsKnownCommand(args[0]))
 {
@@ -74,6 +74,9 @@ try
         case "sync":
             await job.SyncAsync(CancellationToken.None);
             break;
+        case "sample":
+            await PrintSampleAsync(host.Services.GetRequiredService<QuizQuestionGenerator>(), args);
+            break;
         case "prices":
             await job.SyncPricesAsync(CancellationToken.None);
             break;
@@ -88,4 +91,31 @@ catch (Exception exception)
 }
 
 static bool IsKnownCommand(string value) =>
-    value is "import" or "sync" or "prices";
+    value is "import" or "sync" or "prices" or "sample";
+
+// Debug command: prints generated questions for consecutive rounds so a human can check they read well.
+static async Task PrintSampleAsync(QuizQuestionGenerator generator, string[] args)
+{
+    var count = args.Length > 1 && int.TryParse(args[1], out var parsed) && parsed > 0 ? parsed : 50;
+    var firstRound = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 20;
+    for (var index = 0; index < count; index++)
+    {
+        var round = firstRound + index;
+        var question = await generator.GenerateAsync("escape-from-tarkov", round);
+        if (question is null)
+        {
+            Console.WriteLine($"#{index + 1} (round {round}): no question");
+            continue;
+        }
+
+        Console.WriteLine($"#{index + 1} (round {round}) {question.Question}"
+            + (question.QuestionItemPageId is { } pageId ? $"  [image of page {pageId}]" : string.Empty));
+        for (var answer = 0; answer < question.Answers.Count; answer++)
+        {
+            var option = question.Answers[answer];
+            Console.WriteLine($"    {(char)('A' + answer)}) {option.Label}"
+                + (option.RevealDetail is null ? string.Empty : $"   ({option.RevealDetail})")
+                + (answer == question.CorrectAnswerIndex ? "   <== correct" : string.Empty));
+        }
+    }
+}
