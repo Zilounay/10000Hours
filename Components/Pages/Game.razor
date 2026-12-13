@@ -6,7 +6,14 @@
 <PageTitle>@(_snapshot?.GameName ?? "Game")</PageTitle>
 
 <main class="game-page">
-    @if (_snapshot is null)
+    @if (_isLoading)
+    {
+        <section class="game-panel game-loading" aria-busy="true" aria-live="polite">
+            <span class="loading-spinner" aria-hidden="true"></span>
+            <p>Loading game...</p>
+        </section>
+    }
+    else if (_snapshot is null)
     {
         <section class="game-panel">
             <h1>Game not found</h1>
@@ -23,6 +30,23 @@
                 <span>Round @_snapshot.RoundNumber</span>
                 <span>@(_snapshot.Phase == GameRoundPhase.Question ? "Question" : "Results")</span>
             </div>
+
+            @if (_snapshot.QuestionAvailable)
+            {
+                <section class="question-variety" aria-label="Question variety tracker">
+                    <p class="question-type">Question type: <strong>@_snapshot.QuestionCategoryName</strong></p>
+                    @if (_snapshot.NextCategoryChances.Count > 0)
+                    {
+                        <p class="variety-tracker-title">Next question category chances</p>
+                        <div class="variety-chances">
+                            @foreach (var category in _snapshot.NextCategoryChances)
+                            {
+                                <span class="variety-chip">@category.Name <strong>@category.ChancePercent%</strong></span>
+                            }
+                        </div>
+                    }
+                </section>
+            }
 
             @if (!_snapshot.QuestionAvailable)
             {
@@ -47,8 +71,6 @@
             else
             {
                 <div class="question-card">
-                    <p class="question-label">Correct answer</p>
-                    <p class="correct-answer">@_snapshot.Answers[_snapshot.CorrectAnswerIndex!.Value].Label</p>
                     @if (_snapshot.QuestionItemPageId is long itemPageId)
                     {
                         <img class="question-item-image" src="@GetImageUrl(itemPageId)" alt="" />
@@ -115,6 +137,7 @@
     private readonly Guid _participantId = Guid.NewGuid();
     private readonly CancellationTokenSource _countdownCancellation = new();
     private GameRoundSnapshot? _snapshot;
+    private bool _isLoading = true;
     private DateTimeOffset _serverTimeUtc = DateTimeOffset.UtcNow;
     private int? _selectedAnswerIndex;
     private long? _submittedRoundNumber;
@@ -142,7 +165,15 @@
             _submissionMessage = null;
         }
 
-        await SetSnapshotAsync();
+        _isLoading = true;
+        try
+        {
+            await SetSnapshotAsync();
+        }
+        finally
+        {
+            _isLoading = false;
+        }
     }
 
     private void SelectAnswer(int answerIndex)
@@ -172,7 +203,7 @@
     private int GetPercentage(int answerIndex) =>
         _snapshot?.AnswerPercentages is { } percentages ? percentages[answerIndex] : 0;
 
-    private static string GetImageUrl(long itemPageId) => $"/catalog-images/{itemPageId}";
+    private static string GetImageUrl(long itemPageId) => $"/catalog-images/{itemPageId}?v=wiki-infobox-images";
 
     private void OnStateChanged()
     {
