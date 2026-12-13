@@ -1,0 +1,202 @@
+# 10000 Hours — Rework plan: static rounds + live vote room
+
+Status: approved by Gil, 2026-12-13.
+
+**How this runs:** one coordinator session in Rider (Sonnet) works through the tickets in order. It hands each ticket to a fresh subagent (`.claude/agents/ticket-haiku|sonnet|opus.md`) on the model named in that ticket, then checks the build and tests itself and merges. Progress is tracked in `docs/rework-progress.md`, so a new session can resume if usage limits interrupt a run. Gil is only needed for the steps marked **[Gil]**.
+
+## Goal
+
+Replace the Blazor Server game (one live server connection per player, in-memory votes, ~€12+/month Azure, breaks under load) with:
+
+1. **Static rounds (option 1):** a GitHub Action runs every 12 h, refreshes the Tarkov catalog, and publishes the next 12 h of questions as static JSON files (one per UTC hour) plus item images to a Cloudflare R2 public bucket. The browser runs the clock, the timer and the UI. Cost: €0.
+2. **Live vote room (option 2):** one Cloudflare Durable Object per game, with WebSocket hibernation. Players send their vote over the socket. At reveal time the room broadcasts the vote counts and the player count. Cost: free tier (see Budget). A live chat can be added later to the same room.
+
+Hosting for this project moves to Cloudflare. Azure is not used for 10000 Hours: Durable Objects have no cheap Azure equivalent.
+
+## Key rules (do not break)
+
+- **Round math is the contract.** `round = floor(unixSeconds / 20)`. Seconds 0–14 of a round are the question phase and seconds 15–19 are the reveal. One UTC hour = 180 rounds, aligned to the hour. The generator, the client and the Durable Object must all use this.
+- **A published hour file is immutable.** Never regenerate or overwrite an hour that is already published. Otherwise players on old and new files see different questions for the same round.
+- **Batches.** Each run generates the hours from `coveredUntilUtc` (taken from the manifest, or from the next full hour if there is no manifest) up to `now + 24h`. In steady state that is about 12 new hours per run, published 12 h ahead. A late or failed run therefore never leaves the site without questions.
+- **The answer key is in the hour file (v1).** This is acceptable while there are no scores. When a leaderboard is added, the key moves into the Durable Object (future ticket T9).
+
+## Target layout
+
+```
+/src/TenThousandHours.Generator/   C# console app (net10.0): importer, parser, question generator, exporter
+/tests/TenThousandHours.Tests/     xUnit tests
+/web/                              Cloudflare Worker (TypeScript): static app shell + GameRoom Durable Object
+  wrangler.jsonc
+  src/worker.ts, src/game-room.ts
+  public/  index.html, game.html, app.js, app.css, favicon.png
+/.github/workflows/rounds.yml      every 12 h: sync catalog → export → upload to R2
+/.github/workflows/web.yml         on push to /web: wrangler deploy
+/docs/rework-plan.md               this file
+```
+
+## Data contracts
+
+**Hour file**: `rounds/{game}/{yyyyMMddHH}.json` (UTC). Cache-Control: `public, max-age=31536000, immutable`.
+
+```json
+{
+  "version": 1,
+  "game": "escape-from-tarkov",
+  "hourStartUtc": "2026-12-14T06:00:00Z",
+  "roundSeconds": 20,
+  "questionSeconds": 15,
+  "rounds": [
+    {
+      "round": 89012340,
+      "question": "What is the penetration of M855A1?",
+      "image": "images/1234.png",
+      "answers": [
+        { "label": "44", "image": null, "detail": null },
+        { "label": "…",  "image": "images/987.png", "detail": "Weight: 3.1 kg" }
+      ],
+      "correct": 2
+    }
+  ]
+}
+```
+
+- Every hour file has exactly 180 rounds, ordered. `round` is the absolute round number.
+- If no question can be made for a round, write `"question": null`. The client then shows a "no question this round" state.
+- Image paths are relative to the data domain root.
+
+**Manifest**: `manifest.json`. Cache-Control: `public, max-age=60`.
+
+```json
+{ "version": 1, "games": { "escape-from-tarkov": { "coveredUntilUtc": "2026-12-15T06:00:00Z" } }, "generatedAtUtc": "…" }
+```
+
+Upload the manifest **last**, only after every hour file and image has uploaded.
+
+**WebSocket protocol** (JSON text frames; every message has a `t` field so chat can be added later):
+
+| Direction | Message | Rules |
+|---|---|---|
+| server→client on connect | `{ "t":"hello", "now": <ms epoch>, "players": n }` | client derives its clock offset |
+| client→server | `{ "t":"vote", "r": <round>, "c": 0-3 }` | accepted only if `r` is the current round and it is in the question phase; the last vote wins; at most 10 messages per socket per round; frames over 200 bytes are ignored |
+| server→client at reveal | `{ "t":"results", "r": <round>, "counts":[a,b,c,d], "players": n }` | sent by the alarm at `round*20+15` s |
+
+## Budget (Workers Free plan)
+
+- Static assets and R2 public reads: free.
+- Durable Objects: incoming WebSocket messages are billed 20:1; outgoing messages are free. 100 players × 180 votes per hour ≈ 900 billed requests.
+- Duration: one room awake 24/7 ≈ 10,800 GB-s/day, under the 13,000 GB-s/day free limit. **Stop scheduling alarms when no sockets are connected.** A second game room (WoW) would need the $5/month Workers Paid plan.
+
+---
+
+## Tickets
+
+Order: T0 can run in parallel with everything else. Then T1 → T2 → T3 → T4, and T5 → T6 → T7, and finally T8. T5 and T6 can start once T3 can produce local sample files.
+
+### T0 — Cloudflare & GitHub setup (coordinator does it, with a few [Gil] steps)
+
+Only secrets, accounts and logins need Gil. The coordinator does everything else and tells Gil exactly what to click when his step comes up.
+
+1. **[Gil]** Create a free Cloudflare account and add the site `10000hours.meme` (the dashboard asks for this at signup).
+2. **[Gil]** Change the domain's nameservers at the registrar to the two that Cloudflare shows. The coordinator reminds Gil of the exact values if he asks.
+3. **[Gil]** Approve `npx wrangler login` in the browser when the coordinator runs it. The same goes for `gh auth login` if `gh` isn't logged in yet.
+4. Coordinator: run `wrangler r2 bucket create tenk-data`. Then connect the custom domain `data.10000hours.meme` (`wrangler r2 bucket domain add`) and set CORS to allow GET from `https://10000hours.meme` and `http://localhost:8787` (`wrangler r2 bucket cors set`). If a wrangler subcommand isn't available, give Gil the one-line dashboard step instead.
+5. Coordinator: `gh secret set CLOUDFLARE_ACCOUNT_ID --body <id>`. The account ID is not secret; get it from `wrangler whoami`.
+6. **[Gil]** In the Cloudflare dashboard, create an R2 API token (Object Read & Write on `tenk-data`) and an API token from the "Edit Cloudflare Workers" template. Then run these in Rider's terminal, pasting each value when asked: `gh secret set CLOUDFLARE_API_TOKEN`, `gh secret set R2_ACCESS_KEY_ID`, `gh secret set R2_SECRET_ACCESS_KEY`. Secret values never go through the agent or the chat.
+7. Coordinator: check `gh secret list` shows all four.
+
+T0 is only needed before T4's live run and before T7. Start the code tickets first, and do T0 when the coordinator reaches T4.
+
+### T1 — Restructure into a generator console app + rename (model: Haiku → Sonnet if it struggles)
+
+- Move the code to `/src/TenThousandHours.Generator`. Use SDK `Microsoft.NET.Sdk` (not Web). Root namespace `TenThousandHours`. Remove every `5000Hours` / `_5000Hours` reference, including the DB file name (`App_Data/10000Hours.db`) and the User-Agent (`10000Hours/1.0 (+https://10000hours.meme)`).
+- Delete everything Blazor: `Components/`, `wwwroot/`, `SyncClockService`, `Properties/launchSettings.json`, `appsettings.Development.json`, the `/catalog-images` endpoint.
+- Turn `DailyWikiSyncService` into a plain `CatalogSyncJob` (no BackgroundService).
+- CLI commands, each exiting with a non-zero code on failure:
+  - `import`: full import (the current `--import-tarkov-wiki`)
+  - `sync`: change monitor → pending pages → discover new → prices; if the DB is empty, run `import` instead
+  - `prices`: price sync only
+- Keep the EF migrations working: renaming their namespace is fine; do not change migration IDs.
+- Create an empty xUnit project in `/tests/TenThousandHours.Tests` and add both projects to a `.sln`.
+- **Done when:** `dotnet build` passes, `dotnet run -- sync` works on an empty DB, and nothing references Blazor or 5000Hours.
+
+### T2 — Generator correctness fixes (model: Sonnet)
+
+Bugs found in the code review:
+
+1. **Item names are mangled.** `GetQuestionItemDisplayName` drops every word containing a digit and keeps 3 words, so "5.56x45mm M855A1" becomes "this item" and "Glock 17 9x19 pistol" becomes "Glock pistol". Fix: use the wiki's short name if the infobox has one; otherwise use the full name and remove only the exact answer value. Never output "this item" while an image or a name is available.
+2. **Price answers can be guessed.** The correct price is never the lowest or the highest option (the offset profiles are always mixed). Fix: pick the correct answer's rank (0–3) uniformly from the seeded RNG, then build distractors around it. Add a test over 1,000 seeds asserting that each rank appears 15–35% of the time.
+3. **Re-import wipes trader prices.** `ImportPagesAsync` deletes all `ItemStats` of re-imported items, including the `trader:` price rows. Fix: delete only rows with `ContextKey == ""`, and put the delete and the insert in one transaction.
+4. **Image downloads can abort the whole import.** Per image, catch everything except cancellation, log it, and continue.
+5. **Removed wiki items stay in the quiz.** Add `IsActive` to `CatalogItem` (with a migration). `sync`/`import` mark items no longer found in any category as inactive, and the generator ignores them.
+6. Tests: parser numbers and units, the name display (the cases above), price rank distribution, and determinism (same seed and catalog → identical question).
+
+- **Done when:** all tests pass and a sample of 50 generated questions (print them with a debug command) reads correctly.
+
+### T3 — `export` command (model: Sonnet)
+
+- `export --out <dir> [--from <utc hour>] [--until <utc hour>] [--manifest <path or url>]`
+  - `from` defaults to the manifest's `coveredUntilUtc`, or to the next full UTC hour if there is no manifest. `until` defaults to `now + 24h`, floored to the hour. If `from >= until`, write nothing and exit 0.
+  - Writes `rounds/escape-from-tarkov/{yyyyMMddHH}.json` per the contract, copies images used by the new hours to `images/{pageId}.{ext}`, and writes the updated `manifest.json`.
+  - Uses the existing `QuizQuestionGenerator` per round. The output must be byte-identical when run twice on the same catalog.
+- Tests: an hour file has 180 rounds with consecutive numbers; the first round is `hourStartUnix/20`; schema round-trip; a `from`/`until` clamp case.
+- **Done when:** `dotnet run -- export --out ./out` produces valid files that a local static server can serve.
+
+### T4 — Rounds pipeline: GitHub Action (model: Sonnet)
+
+`.github/workflows/rounds.yml`:
+
+- Triggers: `schedule: cron "17 5,17 * * *"` (twice a day, off the hour) and `workflow_dispatch`. Set `concurrency` so only one run is active at a time.
+- Steps:
+  1. Restore `App_Data/` (SQLite DB + images) with `actions/cache` (key `catalog-${{ github.run_id }}`, restore-keys `catalog-`).
+  2. Run `sync`.
+  3. Download the current manifest from `https://data.10000hours.meme/manifest.json` (a 404 is fine on the first run).
+  4. Run `export --out out --manifest manifest.json`.
+  5. Upload to R2 through its S3 endpoint (`https://<account>.r2.cloudflarestorage.com`) with the aws CLI or rclone: first the new hour files with immutable Cache-Control (use `--size-only`/no-overwrite so existing hours are never replaced), then new or changed images (`max-age=86400`), and **last** `manifest.json` (`max-age=60`).
+  6. Save the cache.
+- If the aws CLI rejects uploads with checksum errors, set `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` and `AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED`.
+- A failed run must fail the workflow (red), so GitHub emails Gil.
+- **Done when:** a dispatch (`gh workflow run rounds.yml`, run by the coordinator) publishes files that load at `https://data.10000hours.meme/rounds/...`, and a second dispatch right after uploads nothing new except the manifest.
+
+### T5 — Worker + GameRoom Durable Object (model: Opus)
+
+In `/web`, in TypeScript, with wrangler:
+
+- `wrangler.jsonc`: `assets.directory = "./public"`, a Durable Object binding `GAME_ROOM` → class `GameRoom`, and a migration using **`new_sqlite_classes`** (required on the Free plan). Route the custom domain `10000hours.meme`.
+- `worker.ts`: `GET /ws/:game` with an `Upgrade: websocket` header → `env.GAME_ROOM.idFromName(game)` → forward. Check the `Origin` header against an allowlist. Allowed games: `escape-from-tarkov` only. Everything else goes to the static assets.
+- `game-room.ts`: use the **Hibernation API**: `this.ctx.acceptWebSocket(server)`, `webSocketMessage`, `webSocketClose`, `webSocketError`.
+  - Store votes in the socket attachment (`ws.serializeAttachment({ r, c, n })`). Nothing goes to storage. At reveal, count over `this.ctx.getWebSockets()`. This survives hibernation.
+  - Alarm: when a socket connects and no alarm is set, schedule one for the next reveal (`round*20+15` s). In `alarm()`, broadcast `results` for that round, then schedule the next reveal only if any sockets remain.
+  - Validate every message as in the protocol table and silently ignore anything invalid.
+- Tests: vitest with `@cloudflare/vitest-pool-workers`, covering: vote accepted or rejected by phase and round, last vote wins, vote changes move counts, the rate limit, results counts, no alarm when empty.
+- **Done when:** `npx wrangler dev` runs and the tests pass.
+
+### T6 — Static client (model: Sonnet)
+
+Vanilla JS (ES modules, no framework, no build step) in `/web/public`:
+
+- `index.html`: game picker. Tarkov is active; WoW is shown as "Coming soon" (not a link).
+- `game.html` + `app.js`:
+  - **Clock:** `serverOffset` comes from the `hello` message; until then, use the `Date` header of the manifest fetch. All phase math uses `Date.now() + serverOffset`.
+  - Load the current hour file. Prefetch the next one at minute 55. If a file returns 404, show "New questions are on their way" and retry every 60 s.
+  - Question phase: show the question, image and 4 answers. Clicking sends a `vote` (the choice can change until second 15). The timer runs locally with `requestAnimationFrame` or a 250 ms interval.
+  - Reveal: highlight the correct answer and show `detail`. If `results` for this round arrive, show percentages and "N players". If they haven't arrived 2 s into the reveal, show the reveal without percentages.
+  - Socket: reconnect with backoff (1, 2, 5, 10, 30 s) and on `visibilitychange` back to visible. Show a small status dot.
+  - Local streak and score in `localStorage` (wrapped in try/catch).
+- Port the look from the old `Game.razor.css` / `Home.razor.css` (in git history).
+- Footer: data from the Escape from Tarkov Wiki (CC BY-SA) and Tarkov.dev; "Not affiliated with Battlestate Games."
+- **Done when:** with `wrangler dev` and a local `export` output served as the data origin (make the data base URL configurable via a `<meta>` tag), two browser tabs see the same question, the same countdown, and shared percentages.
+
+### T7 — Web deploy workflow (model: Haiku)
+
+- `.github/workflows/web.yml`: on push to `main` touching `web/**`, run the tests, then `cloudflare/wrangler-action` with `deploy`.
+- **Done when:** a push deploys and `https://10000hours.meme` serves the game.
+
+### T8 — End-to-end check & README (model: Sonnet)
+
+- README: what the project is, the architecture diagram (text), local dev steps, how to trigger the rounds pipeline, and costs.
+- Smoke checklist, run on production. The coordinator checks what curl can check; the **[Gil]** items need a real browser and phone: the page loads; the round matches in two browsers on two devices; votes appear in percentages; **[Gil]** locking and unlocking a phone reconnects the socket; the manifest's `coveredUntilUtc` is at least 12 h ahead.
+- Delete leftovers: `docs/catalog-data.md` sections that describe the old Blazor flow (update them instead).
+
+### T9 — (future) Hidden answer key + leaderboard
+
+Not now. When scores arrive: hour files drop `correct`; the pipeline posts the answer keys to the room through an authenticated admin route; the room sends `correct` with `results` and validates scores.

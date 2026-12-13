@@ -1,0 +1,13 @@
+# Rework progress
+
+The coordinator updates this file after every ticket. Format: ticket · status (todo / done / blocked) · model used · one-line note.
+
+- T0 · todo · Gil + coordinator ·
+- T1 · todo · haiku ·
+- T2 · todo · sonnet ·
+- T3 · todo · sonnet ·
+- T4 · todo · sonnet ·
+- T5 · todo · opus ·
+- T6 · todo · sonnet ·
+- T7 · todo · haiku ·
+- T8 · todo · sonnet ·
