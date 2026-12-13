@@ -8,13 +8,19 @@ public sealed class TarkovTraderPriceSyncClient(
     IHttpClientFactory httpClientFactory,
     IDbContextFactory<CatalogDbContext> dbContextFactory,
     QuizQuestionGenerator questionGenerator,
-    ILogger<TarkovTraderPriceSyncClient> logger)
+    ILogger<TarkovTraderPriceSyncClient> logger,
+    IConfiguration configuration,
+    IWebHostEnvironment environment)
 {
+    private const long MaximumImageBytes = 10 * 1024 * 1024;
     private const string ItemsEndpoint = "regular/items";
     private const string TradersEndpoint = "regular/traders_en";
     private const string PriceSourceUrl = "https://json.tarkov.dev/regular/items";
     private const string TraderSellPriceStatKey = "vendor_price";
     private const string TraderBuyPriceStatKey = "trader_buy_price";
+    private readonly string _imageDirectory = Path.GetFullPath(
+        configuration["Catalog:ImageDirectory"] ?? Path.Combine("App_Data", "images"),
+        environment.ContentRootPath);
 
     public async Task SyncPricesAsync(CancellationToken cancellationToken)
     {
@@ -36,12 +42,20 @@ public sealed class TarkovTraderPriceSyncClient(
         var catalogItems = await dbContext.CatalogItems
             .AsNoTracking()
             .Where(item => item.GameItemId != null)
-            .Select(item => new { item.PageId, item.GameItemId })
+            .Select(item => new
+            {
+                item.PageId,
+                item.GameItemId,
+                item.Name,
+                item.CategoryKey,
+                item.ImageSourceUrl,
+                item.ImageStorageKey
+            })
             .ToListAsync(cancellationToken);
-        var itemPageIdsByGameId = catalogItems
+        var catalogItemsByGameId = catalogItems
             .GroupBy(item => item.GameItemId!, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.First().PageId, StringComparer.OrdinalIgnoreCase);
-        if (itemPageIdsByGameId.Count == 0)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+        if (catalogItemsByGameId.Count == 0)
         {
             throw new InvalidOperationException(
                 "No Tarkov Wiki items have a game item ID yet. Run --import-tarkov-wiki before syncing prices.");
@@ -49,12 +63,22 @@ public sealed class TarkovTraderPriceSyncClient(
 
         var updatedAt = DateTimeOffset.UtcNow;
         var pricesByItemAndOffer = new Dictionary<(long ItemPageId, string StatKey, string ContextKey), ItemStat>();
+        var inventoryImageUrls = new Dictionary<long, string>();
         foreach (var itemProperty in itemsElement.EnumerateObject())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!itemPageIdsByGameId.TryGetValue(itemProperty.Name, out var itemPageId))
+            if (!catalogItemsByGameId.TryGetValue(itemProperty.Name, out var catalogItem))
             {
                 continue;
+            }
+
+            if (catalogItem.CategoryKey == "weapon_mod"
+                && QuizQuestionGenerator.GetWeaponModQuestionCategory(catalogItem.Name) == "weapon_mod:sight"
+                && TryReadInventoryIconUrl(itemProperty.Value, out var inventoryImageUrl)
+                && (!StringComparer.Ordinal.Equals(catalogItem.ImageSourceUrl, inventoryImageUrl)
+                    || !HasInventoryImage(catalogItem.ImageStorageKey)))
+            {
+                inventoryImageUrls[catalogItem.PageId] = inventoryImageUrl;
             }
 
             AddOffers(
@@ -62,7 +86,7 @@ public sealed class TarkovTraderPriceSyncClient(
                 "sellToTrader",
                 TraderSellPriceStatKey,
                 "sell-to-trader",
-                itemPageId,
+                catalogItem.PageId,
                 traderNames,
                 updatedAt,
                 pricesByItemAndOffer);
@@ -71,7 +95,7 @@ public sealed class TarkovTraderPriceSyncClient(
                 "buyFromTrader",
                 TraderBuyPriceStatKey,
                 "buy-from-trader",
-                itemPageId,
+                catalogItem.PageId,
                 traderNames,
                 updatedAt,
                 pricesByItemAndOffer);
@@ -83,6 +107,10 @@ public sealed class TarkovTraderPriceSyncClient(
                 "The Tarkov price dataset had no merchant prices matching the imported Wiki item IDs.");
         }
 
+        var downloadedInventoryImages = await DownloadInventoryImagesAsync(
+            client,
+            inventoryImageUrls,
+            cancellationToken);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         var priceCategories = new[]
         {
@@ -118,14 +146,147 @@ public sealed class TarkovTraderPriceSyncClient(
                 || stat.StatCategoryKey == TraderBuyPriceStatKey)
             .ExecuteDeleteAsync(cancellationToken);
         dbContext.ItemStats.AddRange(pricesByItemAndOffer.Values);
+
+        if (downloadedInventoryImages.Count > 0)
+        {
+            var imagePageIds = downloadedInventoryImages.Keys.ToArray();
+            var imageItems = await dbContext.CatalogItems
+                .Where(item => imagePageIds.Contains(item.PageId))
+                .ToListAsync(cancellationToken);
+            if (imageItems.Count != downloadedInventoryImages.Count)
+            {
+                throw new InvalidOperationException(
+                    "One or more Tarkov inventory icons could not be matched to their catalog items.");
+            }
+
+            foreach (var item in imageItems)
+            {
+                var image = downloadedInventoryImages[item.PageId];
+                item.ImageSourceUrl = image.Url;
+                item.ImageStorageKey = image.StorageKey;
+            }
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         questionGenerator.RefreshCatalog();
         logger.LogInformation(
-            "Synchronized {PriceCount} Tarkov trader offers for {ItemCount} catalog items.",
+            "Synchronized {PriceCount} Tarkov trader offers for {ItemCount} catalog items and refreshed {ImageCount} inventory icons.",
             pricesByItemAndOffer.Count,
-            pricesByItemAndOffer.Values.Select(price => price.ItemPageId).Distinct().Count());
+            pricesByItemAndOffer.Values.Select(price => price.ItemPageId).Distinct().Count(),
+            downloadedInventoryImages.Count);
+    }
+
+    private bool HasInventoryImage(string? storageKey)
+    {
+        if (storageKey is null
+            || !Path.GetFileNameWithoutExtension(storageKey).EndsWith("-inventory", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return File.Exists(Path.Combine(_imageDirectory, Path.GetFileName(storageKey)));
+    }
+
+    private static bool TryReadInventoryIconUrl(JsonElement item, out string imageUrl)
+    {
+        foreach (var propertyName in new[] { "iconLink", "gridImageLink" })
+        {
+            if (item.TryGetProperty(propertyName, out var imageElement)
+                && imageElement.ValueKind == JsonValueKind.String
+                && Uri.TryCreate(imageElement.GetString(), UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttps
+                && StringComparer.OrdinalIgnoreCase.Equals(uri.Host, "assets.tarkov.dev"))
+            {
+                imageUrl = uri.AbsoluteUri;
+                return true;
+            }
+        }
+
+        imageUrl = string.Empty;
+        return false;
+    }
+
+    private async Task<IReadOnlyDictionary<long, InventoryImageDownload>> DownloadInventoryImagesAsync(
+        HttpClient client,
+        IReadOnlyDictionary<long, string> imageUrls,
+        CancellationToken cancellationToken)
+    {
+        if (imageUrls.Count == 0)
+        {
+            return new Dictionary<long, InventoryImageDownload>();
+        }
+
+        Directory.CreateDirectory(_imageDirectory);
+        using var concurrencyLimit = new SemaphoreSlim(4);
+        var downloadTasks = imageUrls.Select(async image =>
+        {
+            await concurrencyLimit.WaitAsync(cancellationToken);
+            try
+            {
+                using var response = await client.GetAsync(
+                    image.Value,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken);
+                response.EnsureSuccessStatusCode();
+
+                var extension = GetInventoryImageExtension(
+                    response.Content.Headers.ContentType?.MediaType,
+                    image.Value);
+                var fileName = $"{image.Key}-inventory{extension}";
+                await BoundedImageWriter.WriteAsync(
+                    response.Content,
+                    Path.Combine(_imageDirectory, fileName),
+                    MaximumImageBytes,
+                    cancellationToken);
+                var storageKey = Path.Combine("images", fileName).Replace('\\', '/');
+                return new InventoryImageDownload(image.Key, image.Value, storageKey);
+            }
+            catch (HttpRequestException exception)
+            {
+                logger.LogWarning(
+                    exception,
+                    "Could not download inventory icon for Tarkov catalog item {PageId}.",
+                    image.Key);
+                return null;
+            }
+            catch (InvalidDataException exception)
+            {
+                logger.LogWarning(
+                    exception,
+                    "Skipped an invalid or oversized inventory icon for Tarkov catalog item {PageId}.",
+                    image.Key);
+                return null;
+            }
+            finally
+            {
+                concurrencyLimit.Release();
+            }
+        });
+
+        var downloads = await Task.WhenAll(downloadTasks);
+        return downloads
+            .OfType<InventoryImageDownload>()
+            .ToDictionary(image => image.PageId);
+    }
+
+    private static string GetInventoryImageExtension(string? mediaType, string imageUrl)
+    {
+        var extension = mediaType?.ToLowerInvariant() switch
+        {
+            "image/png" => ".png",
+            "image/jpeg" => ".jpg",
+            "image/webp" => ".webp",
+            "image/gif" => ".gif",
+            _ => Path.GetExtension(new Uri(imageUrl).AbsolutePath).ToLowerInvariant()
+        };
+        if (extension is ".png" or ".jpg" or ".jpeg" or ".webp" or ".gif")
+        {
+            return extension;
+        }
+
+        throw new InvalidDataException($"The Tarkov API returned an unsupported inventory icon: {imageUrl}");
     }
 
     private static void AddOffers(
@@ -221,6 +382,8 @@ public sealed class TarkovTraderPriceSyncClient(
         && traderLevel.TryGetInt32(out var value)
             ? value
             : null;
+
+    private sealed record InventoryImageDownload(long PageId, string Url, string StorageKey);
 
     private static async Task<JsonDocument> GetJsonAsync(
         HttpClient client,

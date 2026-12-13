@@ -12,16 +12,23 @@ public sealed record QuizAnswerOption(
     long? ItemPageId = null,
     string? RevealDetail = null);
 
+public sealed record QuestionCategoryChance(string Key, string Name, int ChancePercent);
+
 public sealed record GeneratedQuizQuestion(
     string Question,
     IReadOnlyList<QuizAnswerOption> Answers,
     int CorrectAnswerIndex,
-    long? QuestionItemPageId = null);
+    long? QuestionItemPageId = null,
+    string CategoryKey = "stats",
+    string CategoryName = "Stats",
+    IReadOnlyList<QuestionCategoryChance>? NextCategoryChances = null);
 
 public sealed class QuizQuestionGenerator
 {
     private const string TraderSellPriceStatKey = "vendor_price";
     private const string TraderBuyPriceStatKey = "trader_buy_price";
+    private const double BaseCategoryWeight = 1;
+    private const double MissedCategoryWeightIncrease = 0.25;
 
     private static readonly HashSet<string> ExcludedStatKeys = new(StringComparer.Ordinal)
     {
@@ -51,11 +58,18 @@ public sealed class QuizQuestionGenerator
     private static readonly Regex SightModNameRegex = new(
         @"\b((?:rifle)?scopes?|sights?|optics?|optical|reflex|holographic|red dots?|prisms?|collimators?|magnifiers?|thermal)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex ExcludedQuestionItemNameRegex = new(
+        @"\b(?:keys?|keycards?|key[\s-]?cards?|stash|stashes)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private readonly IDbContextFactory<CatalogDbContext> _dbContextFactory;
     private readonly object _statsLock = new();
+    private readonly SemaphoreSlim _categorySelectionLock = new(1, 1);
+    private readonly Dictionary<string, double> _categoryWeights = new(StringComparer.Ordinal);
     private Lazy<Task<IReadOnlyList<NumericStat>>> _stats;
     private Lazy<Task<IReadOnlyList<CaliberStat>>> _calibers;
+    private Lazy<Task<IReadOnlyList<QuestQuestionData>>> _quests;
+    private long? _lastCategoryRound;
     private readonly ConcurrentDictionary<(string GameSlug, long RoundNumber), Lazy<Task<GeneratedQuizQuestion?>>> _questions = new();
 
     public QuizQuestionGenerator(IDbContextFactory<CatalogDbContext> dbContextFactory)
@@ -63,6 +77,7 @@ public sealed class QuizQuestionGenerator
         _dbContextFactory = dbContextFactory;
         _stats = new Lazy<Task<IReadOnlyList<NumericStat>>>(LoadStatsAsync);
         _calibers = new Lazy<Task<IReadOnlyList<CaliberStat>>>(LoadCalibersAsync);
+        _quests = new Lazy<Task<IReadOnlyList<QuestQuestionData>>>(LoadQuestsAsync);
     }
 
     public void RefreshCatalog()
@@ -71,6 +86,7 @@ public sealed class QuizQuestionGenerator
         {
             _stats = new Lazy<Task<IReadOnlyList<NumericStat>>>(LoadStatsAsync);
             _calibers = new Lazy<Task<IReadOnlyList<CaliberStat>>>(LoadCalibersAsync);
+            _quests = new Lazy<Task<IReadOnlyList<QuestQuestionData>>>(LoadQuestsAsync);
         }
     }
 
@@ -105,31 +121,131 @@ public sealed class QuizQuestionGenerator
         long roundNumber,
         CancellationToken cancellationToken)
     {
-        Lazy<Task<IReadOnlyList<NumericStat>>> statsCache;
-        Lazy<Task<IReadOnlyList<CaliberStat>>> caliberCache;
-        lock (_statsLock)
+        await _categorySelectionLock.WaitAsync(cancellationToken);
+        try
         {
-            statsCache = _stats;
-            caliberCache = _calibers;
-        }
-
-        var stats = await statsCache.Value;
-        var random = new Random(CreateSeed(gameSlug, roundNumber));
-        if (random.Next(100) < 12)
-        {
-            var caliberQuestion = GenerateCaliberQuestion(await caliberCache.Value, random);
-            if (caliberQuestion is not null)
+            Lazy<Task<IReadOnlyList<NumericStat>>> statsCache;
+            Lazy<Task<IReadOnlyList<CaliberStat>>> caliberCache;
+            Lazy<Task<IReadOnlyList<QuestQuestionData>>> questCache;
+            lock (_statsLock)
             {
-                return caliberQuestion;
+                statsCache = _stats;
+                caliberCache = _calibers;
+                questCache = _quests;
             }
-        }
 
-        if (stats.Count == 0)
+            var stats = await statsCache.Value;
+            var calibers = await caliberCache.Value;
+            var quests = await questCache.Value;
+            var random = new Random(CreateSeed(gameSlug, roundNumber));
+            var groups = BuildStatGroups(stats);
+            var categories = new List<QuestionCategoryCandidate>();
+
+            var moneyGroups = groups.Where(group => IsTraderPriceStatKey(group.StatKey)).ToArray();
+            if (moneyGroups.Length > 0)
+            {
+                categories.Add(new QuestionCategoryCandidate(
+                    "money",
+                    "Money",
+                    random => GenerateStatQuestion(moneyGroups, random)));
+            }
+
+            var statGroups = groups.Where(group => !IsTraderPriceStatKey(group.StatKey)).ToArray();
+            if (statGroups.Length > 0)
+            {
+                categories.Add(new QuestionCategoryCandidate(
+                    "stats",
+                    "Stats",
+                    random => GenerateStatQuestion(statGroups, random)));
+            }
+
+            var uniqueCaliberCount = calibers
+                .Select(stat => GetCaliberKey(stat.Value))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
+            if (uniqueCaliberCount >= 4)
+            {
+                categories.Add(new QuestionCategoryCandidate(
+                    "caliber",
+                    "Caliber",
+                    random => GenerateCaliberQuestion(calibers, random)));
+            }
+
+            if (quests.Count >= 4)
+            {
+                categories.Add(new QuestionCategoryCandidate(
+                    "quest",
+                    "Quest",
+                    random => GenerateQuestQuestion(quests, random)));
+            }
+
+            if (categories.Count == 0)
+            {
+                return null;
+            }
+
+            EnsureCategoryWeights(categories);
+            var selectedCategory = ChooseQuestionCategory(categories, random);
+            var question = selectedCategory.Generate(random);
+            if (question is null)
+            {
+                return null;
+            }
+
+            if (_lastCategoryRound is null || roundNumber > _lastCategoryRound)
+            {
+                UpdateCategoryWeights(categories, selectedCategory.Key);
+                _lastCategoryRound = roundNumber;
+            }
+
+            return question with
+            {
+                CategoryKey = selectedCategory.Key,
+                CategoryName = selectedCategory.Name,
+                NextCategoryChances = GetCategoryChances(categories)
+            };
+        }
+        finally
         {
-            return null;
+            _categorySelectionLock.Release();
+        }
+    }
+
+    private async Task<IReadOnlyList<QuestQuestionData>> LoadQuestsAsync()
+    {
+        await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
+        var quests = await dbContext.QuestRecords
+            .AsNoTracking()
+            .Select(quest => new { quest.Name, quest.ObjectivesJson })
+            .ToListAsync();
+        return quests
+            .Select(quest => new QuestQuestionData(quest.Name, ReadQuestObjectives(quest.ObjectivesJson, quest.Name)))
+            .Where(quest => quest.Objectives.Count > 0)
+            .GroupBy(quest => quest.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToArray();
+    }
+
+    private static IReadOnlyList<string> ReadQuestObjectives(string objectivesJson, string questName)
+    {
+        using var document = JsonDocument.Parse(objectivesJson);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            return [];
         }
 
-        var groups = stats
+        return document.RootElement
+            .EnumerateArray()
+            .Where(objective => objective.TryGetProperty("sourceText", out var sourceText)
+                && sourceText.ValueKind == JsonValueKind.String)
+            .Select(objective => WikiCatalogParser.CleanMarkup(objective.GetProperty("sourceText").GetString()!))
+            .Where(objective => objective.Length > 0
+                && !objective.Contains(questName, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+    }
+
+    private static StatGroup[] BuildStatGroups(IReadOnlyList<NumericStat> stats) =>
+        stats
             .GroupBy(stat => new
             {
                 stat.CategoryKey,
@@ -159,22 +275,123 @@ public sealed class QuizQuestionGenerator
             .ThenBy(group => group.Unit, StringComparer.Ordinal)
             .ToArray();
 
-        var comparisonGroups = groups
-            .Where(group => group.Items
-                .Select(item => item.Value)
-                .Distinct()
-                .Take(4)
-                .Count() == 4)
-            .ToArray();
-
-        if (comparisonGroups.Length > 0 && random.Next(100) < 55)
+    private static GeneratedQuizQuestion GenerateStatQuestion(
+        IReadOnlyList<StatGroup> groups,
+        Random random)
+    {
+        var group = groups[random.Next(groups.Count)];
+        var comparisonGroups = group.Items
+            .Select(item => item.Value)
+            .Distinct()
+            .Take(4)
+            .Count() == 4;
+        if (comparisonGroups && random.Next(100) < 55)
         {
-            return GenerateComparisonQuestion(comparisonGroups[random.Next(comparisonGroups.Length)], random);
+            return GenerateComparisonQuestion(group, random);
         }
 
-        var valueGroup = groups[random.Next(groups.Length)];
-        var item = valueGroup.Items[random.Next(valueGroup.Items.Count)];
-        return GenerateValueQuestion(valueGroup, item, random);
+        var item = group.Items[random.Next(group.Items.Count)];
+        return GenerateValueQuestion(group, item, random);
+    }
+
+    private void EnsureCategoryWeights(IReadOnlyList<QuestionCategoryCandidate> categories)
+    {
+        foreach (var category in categories)
+        {
+            _categoryWeights.TryAdd(category.Key, BaseCategoryWeight);
+        }
+    }
+
+    private void UpdateCategoryWeights(
+        IReadOnlyList<QuestionCategoryCandidate> categories,
+        string selectedCategoryKey)
+    {
+        foreach (var category in categories)
+        {
+            _categoryWeights[category.Key] = StringComparer.Ordinal.Equals(category.Key, selectedCategoryKey)
+                ? BaseCategoryWeight
+                : _categoryWeights[category.Key] + MissedCategoryWeightIncrease;
+        }
+    }
+
+    private QuestionCategoryCandidate ChooseQuestionCategory(
+        IReadOnlyList<QuestionCategoryCandidate> categories,
+        Random random)
+    {
+        var totalWeight = categories.Sum(category => _categoryWeights[category.Key]);
+        var choice = random.NextDouble() * totalWeight;
+        foreach (var category in categories)
+        {
+            choice -= _categoryWeights[category.Key];
+            if (choice < 0)
+            {
+                return category;
+            }
+        }
+
+        return categories[^1];
+    }
+
+    private IReadOnlyList<QuestionCategoryChance> GetCategoryChances(
+        IReadOnlyList<QuestionCategoryCandidate> categories)
+    {
+        var totalWeight = categories.Sum(category => _categoryWeights[category.Key]);
+        var rawPercentages = categories
+            .Select((category, index) => new
+            {
+                Category = category,
+                Index = index,
+                Raw = _categoryWeights[category.Key] / totalWeight * 100
+            })
+            .ToArray();
+        var percentages = rawPercentages.Select(value => (int)Math.Floor(value.Raw)).ToArray();
+        var remaining = 100 - percentages.Sum();
+        foreach (var remainder in rawPercentages
+            .OrderByDescending(value => value.Raw - percentages[value.Index])
+            .ThenBy(value => value.Index)
+            .Take(remaining))
+        {
+            percentages[remainder.Index]++;
+        }
+
+        return rawPercentages
+            .Select(value => new QuestionCategoryChance(
+                value.Category.Key,
+                value.Category.Name,
+                percentages[value.Index]))
+            .ToArray();
+    }
+
+    private static GeneratedQuizQuestion? GenerateQuestQuestion(
+        IReadOnlyList<QuestQuestionData> quests,
+        Random random)
+    {
+        var quest = quests[random.Next(quests.Count)];
+        var objective = quest.Objectives[random.Next(quest.Objectives.Count)];
+        var distractors = quests
+            .Where(candidate => !StringComparer.OrdinalIgnoreCase.Equals(candidate.Name, quest.Name))
+            .OrderBy(candidate => Math.Abs(candidate.Name.Length - quest.Name.Length))
+            .Take(12)
+            .ToList();
+        Shuffle(distractors, random);
+        if (distractors.Count < 3)
+        {
+            return null;
+        }
+
+        var options = distractors
+            .Take(3)
+            .Select(candidate => new AnswerOption(new QuizAnswerOption(candidate.Name), false))
+            .Append(new AnswerOption(new QuizAnswerOption(quest.Name), true))
+            .ToList();
+        Shuffle(options, random);
+        var clue = objective.Length > 180
+            ? $"{objective[..177].TrimEnd()}..."
+            : objective;
+        return new GeneratedQuizQuestion(
+            $"Which quest has this objective: {clue}",
+            options.Select(option => option.Option).ToArray(),
+            options.FindIndex(option => option.IsCorrect));
     }
 
     private async Task<IReadOnlyList<NumericStat>> LoadStatsAsync()
@@ -209,6 +426,7 @@ public sealed class QuizQuestionGenerator
             .ToListAsync();
 
         return stats
+            .Where(stat => !IsExcludedQuestionItem(stat.Name, stat.CategoryKey))
             .Where(stat => stat.CategoryKey != "weapon_mod" || IsRelevantWeaponMod(stat.Name))
             .Where(stat => stat.StatKey != TraderSellPriceStatKey
                 || !StringComparer.OrdinalIgnoreCase.Equals(GetTraderName(stat.ContextJson), "Ref"))
@@ -240,14 +458,21 @@ public sealed class QuizQuestionGenerator
                 CategoryKey = GetWeaponModQuestionCategory(stat.Name) ?? stat.CategoryKey,
                 Value = CleanCaliberValue(stat.Value)
             })
-            .Where(stat => stat.Value.Length > 0 && stat.CategoryKey != "weapon_mod")
+            .Where(stat => stat.Value.Length > 0
+                && stat.CategoryKey != "weapon_mod"
+                && !IsExcludedQuestionItem(stat.Name, stat.CategoryKey))
             .ToArray();
     }
+
+    private static bool IsExcludedQuestionItem(string name, string categoryKey) =>
+        categoryKey.Contains("key", StringComparison.OrdinalIgnoreCase)
+        || categoryKey.Contains("stash", StringComparison.OrdinalIgnoreCase)
+        || ExcludedQuestionItemNameRegex.IsMatch(name);
 
     private static bool IsRelevantWeaponMod(string name) =>
         GetWeaponModQuestionCategory(name) is not null;
 
-    private static string? GetWeaponModQuestionCategory(string name)
+    internal static string? GetWeaponModQuestionCategory(string name)
     {
         if (MuzzleModNameRegex.IsMatch(name))
         {
@@ -792,6 +1017,13 @@ public sealed class QuizQuestionGenerator
         string? TraderName,
         int? TraderLevel,
         IReadOnlyList<NumericStat> Items);
+
+    private sealed record QuestQuestionData(string Name, IReadOnlyList<string> Objectives);
+
+    private sealed record QuestionCategoryCandidate(
+        string Key,
+        string Name,
+        Func<Random, GeneratedQuizQuestion?> Generate);
 
     private sealed record AnswerOption(QuizAnswerOption Option, bool IsCorrect);
 }

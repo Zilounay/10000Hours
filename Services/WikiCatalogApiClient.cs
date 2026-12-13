@@ -12,13 +12,14 @@ public sealed record WikiPageContent(
     string Title,
     long RevisionId,
     DateTimeOffset RevisionAtUtc,
-    string Wikitext,
-    string? ImageUrl);
+    string Wikitext);
 
 public sealed class WikiCatalogApiClient(
     IHttpClientFactory httpClientFactory,
     IOptions<WikiSyncOptions> options)
 {
+    private const int FileTitleBatchSize = 50;
+
     public async Task<IReadOnlyList<WikiCategoryMember>> GetCategoryMembersAsync(
         string categoryTitle,
         CancellationToken cancellationToken)
@@ -107,11 +108,9 @@ public sealed class WikiCatalogApiClient(
         var query = new Dictionary<string, string>
         {
             ["action"] = "query",
-            ["prop"] = "revisions|pageimages",
+            ["prop"] = "revisions",
             ["rvprop"] = "ids|timestamp|content",
             ["rvslots"] = "main",
-            ["piprop"] = "thumbnail",
-            ["pithumbsize"] = "256",
             ["pageids"] = string.Join("|", pageIds),
             ["format"] = "json"
         };
@@ -153,24 +152,84 @@ public sealed class WikiCatalogApiClient(
                 continue;
             }
 
-            string? imageUrl = null;
-            if (value.TryGetProperty("thumbnail", out var thumbnail)
-                && thumbnail.TryGetProperty("source", out var source))
-            {
-                imageUrl = source.GetString();
-            }
-
             pages.Add(new WikiPageContent(
                 pageId,
                 namespaceId,
                 title,
                 revisionId,
                 revisionAtUtc,
-                wikitext,
-                imageUrl));
+                wikitext));
         }
 
         return pages;
+    }
+
+    public async Task<IReadOnlyDictionary<string, string>> GetFileImageUrlsAsync(
+        IEnumerable<string> fileNames,
+        CancellationToken cancellationToken)
+    {
+        var titles = fileNames
+            .Select(fileName => fileName.StartsWith("File:", StringComparison.OrdinalIgnoreCase)
+                ? fileName
+                : $"File:{fileName}")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (titles.Length == 0)
+        {
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        var imageUrls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var titleBatch in titles.Chunk(FileTitleBatchSize))
+        {
+            var query = new Dictionary<string, string>
+            {
+                ["action"] = "query",
+                ["prop"] = "imageinfo",
+                ["iiprop"] = "url",
+                ["iiurlwidth"] = "320",
+                ["redirects"] = "1",
+                ["titles"] = string.Join("|", titleBatch),
+                ["format"] = "json"
+            };
+
+            using var document = await GetJsonAsync(query, cancellationToken);
+            ThrowOnApiError(document.RootElement);
+
+            if (!document.RootElement.TryGetProperty("query", out var queryElement)
+                || !queryElement.TryGetProperty("pages", out var pageList))
+            {
+                throw new JsonException("The wiki image response did not contain a pages collection.");
+            }
+
+            foreach (var page in pageList.EnumerateObject())
+            {
+                var value = page.Value;
+                if (!value.TryGetProperty("title", out var titleElement)
+                    || titleElement.GetString() is not { } title
+                    || !value.TryGetProperty("imageinfo", out var imageInfo)
+                    || imageInfo.GetArrayLength() == 0)
+                {
+                    continue;
+                }
+
+                var image = imageInfo[0];
+                var imageUrl = image.TryGetProperty("thumburl", out var thumbnailUrl)
+                    ? thumbnailUrl.GetString()
+                    : null;
+                imageUrl ??= image.TryGetProperty("url", out var originalUrl)
+                    ? originalUrl.GetString()
+                    : null;
+                if (imageUrl is not null
+                    && Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri)
+                    && uri.Scheme is "http" or "https")
+                {
+                    imageUrls[NormalizeFileTitle(title)] = uri.AbsoluteUri;
+                }
+            }
+        }
+
+        return imageUrls;
     }
 
     private async Task<JsonDocument> GetJsonAsync(
@@ -220,5 +279,13 @@ public sealed class WikiCatalogApiClient(
             var info = error.TryGetProperty("info", out var infoElement) ? infoElement.GetString() : "no details";
             throw new JsonException($"The wiki API returned {code}: {info}");
         }
+    }
+
+    private static string NormalizeFileTitle(string title)
+    {
+        var normalized = title.StartsWith("File:", StringComparison.OrdinalIgnoreCase)
+            ? title["File:".Length..]
+            : title;
+        return normalized.Replace('_', ' ').Trim();
     }
 }
