@@ -292,7 +292,7 @@ public sealed class SlotQuestionTests : IAsyncLifetime
         _catalog.Add("Backpack", "Backpack Tiled", ("slots", "5x6 grid (31 slots)")).ShortName = "T31";
         _catalog.Add("Backpack", "Backpack Tiled again", ("slots", "5x6 grid (32 slots)")).FeedShortName = "TG32";
 
-        // Too few different items for a group of its own.
+        // Too few different items for turns of their own.
         for (var i = 0; i < 8; i++)
         {
             _catalog.Add("Secure container", Name("Secure container", i), ("slots", $"3x3 grid ({4 + i} slots)"));
@@ -351,12 +351,14 @@ public sealed class SlotQuestionTests : IAsyncLifetime
     }
 
     [Fact]
-    public void A_group_with_too_small_a_pool_is_left_out()
+    public void The_few_secure_containers_take_a_quarter_of_the_cases_turns()
     {
         var pools = SlotsSource.PoolSizes(_questions);
         Assert.True(pools["secure containers"] < SlotsSource.MinGroupPool);
         Assert.True(pools["backpacks"] >= SlotsSource.MinGroupPool);
-        Assert.DoesNotContain(_generated, question => question.Question.Contains("secure container"));
+        var secure = _generated.Count(question => question.Question.Contains("secure container"));
+        var cases = _generated.Count(question => question.Question.Contains("container")) - secure;
+        Assert.InRange(secure, 1, cases / 2);
         Assert.Equal(4, SlotsSource.PoolSizes(_questions).Count(pair => pair.Value >= SlotsSource.MinGroupPool));
     }
 
