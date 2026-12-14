@@ -379,6 +379,56 @@ public sealed class ItemImageTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_dead_tile_link_falls_back_to_the_wiki_until_the_tile_works()
+    {
+        var withIcon = AddItem("Dead tile with icon", "aaa");
+        var renderOnly = AddItem("Dead tile with render", "bbb");
+        var guessed = AddItem("Dead tile with the old guess", "ccc");
+        guessed.ImageSourceUrl = "https://static.wikia.nocookie.net/old/Guess.png";
+        guessed.ImageStorageKey = $"images/{guessed.PageId}.webp";
+        var nothing = AddItem("Dead tile and no wiki picture", "ddd");
+        _web.FeedJson = FakeWeb.Feed(
+            Entry("aaa", withIcon.Name), Entry("bbb", renderOnly.Name), Entry("ccc", guessed.Name), Entry("ddd", nothing.Name));
+        foreach (var id in new[] { "aaa", "bbb", "ccc", "ddd" })
+        {
+            _web.FailingUrls.Add($"https://assets.test/{id}-grid-image.webp");
+        }
+
+        _web.AddPage(withIcon.PageId, withIcon.Name, "{{Infobox item\n|image = Render A.png\n|icon = Icon A.png\n}}");
+        _web.AddPage(renderOnly.PageId, renderOnly.Name, "{{Infobox item\n|image = Render B.png\n}}");
+        _web.AddPage(guessed.PageId, guessed.Name, "{{Infobox item\n|image = Render C.png\n}}");
+        _web.AddPage(nothing.PageId, nothing.Name, "{{Infobox item\n|image =\n}}");
+        foreach (var file in new[] { "Icon A.png", "Render A.png", "Render B.png", "Render C.png" })
+        {
+            _web.AddWikiFile(file);
+        }
+
+        await _catalog.SaveAsync(CancellationToken.None);
+        File.WriteAllText(Path.Combine(_imageDirectory, $"{guessed.PageId}.webp"), "old");
+
+        var first = await CreateSync().SyncAsync(CancellationToken.None);
+
+        Assert.Equal((3, 4), (first.Downloaded, first.DownloadsFailed));
+        Assert.Equal("icon", (await ReloadAsync(withIcon.PageId)).ImageSource);
+        Assert.True(HasFile($"{withIcon.PageId}.png"));
+        Assert.Equal("image", (await ReloadAsync(renderOnly.PageId)).ImageSource);
+        Assert.Equal("https://files.test/Render%20C.png", (await ReloadAsync(guessed.PageId)).ImageSourceUrl);
+        Assert.False(HasFile($"{guessed.PageId}.webp"));
+        Assert.Null((await ReloadAsync(nothing.PageId)).ImageStorageKey);
+
+        // Still dead: the wiki picture stays and is not downloaded again.
+        var second = await CreateSync().SyncAsync(CancellationToken.None);
+        Assert.Equal(0, second.Downloaded);
+        Assert.Equal("icon", (await ReloadAsync(withIcon.PageId)).ImageSource);
+
+        _web.FailingUrls.Clear();
+        await CreateSync().SyncAsync(CancellationToken.None);
+        Assert.Equal("tile", (await ReloadAsync(withIcon.PageId)).ImageSource);
+        Assert.True(HasFile($"{withIcon.PageId}.webp"));
+        Assert.False(HasFile($"{withIcon.PageId}.png"));
+    }
+
+    [Fact]
     public async Task The_old_wiki_guess_is_removed_when_nothing_is_wanted()
     {
         var item = AddItem("Guessed");
