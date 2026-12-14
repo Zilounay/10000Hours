@@ -31,7 +31,7 @@ public sealed record ImageSyncResult(
 /// </list>
 /// Every sync compares the wanted source with what is stored. Nothing is downloaded when they agree and the file is
 /// there. A failed download keeps the old file and URL. A missing or empty feed changes nothing, and an item that has
-/// a tile never falls back to the wiki.
+/// a tile never falls back to the wiki. An item without a picture whose tile link is dead uses the wiki until it works.
 /// </summary>
 public sealed class ItemImageSync(
     TarkovFeedSource feedSource,
@@ -109,40 +109,7 @@ public sealed class ItemImageSync(
         var needNames = active
             .Where(row => matcher.FeedItemFor(row.PageId) is null && row.ImageFilesRevisionId is null)
             .ToList();
-        var pagesRead = 0;
-        var pageRequests = 0;
-        foreach (var batch in needNames.Chunk(PageBatchSize))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                pageRequests++;
-                var pages = await apiClient.GetPageContentsAsync(batch.Select(row => row.PageId).ToArray(), cancellationToken);
-                var byId = batch.ToDictionary(row => row.PageId);
-                foreach (var page in pages)
-                {
-                    if (!byId.TryGetValue(page.PageId, out var row))
-                    {
-                        continue;
-                    }
-
-                    var files = WikiCatalogParser.ParseInfobox(page.Wikitext) is { } infobox
-                        ? WikiCatalogParser.ReadImageFiles(infobox)
-                        : new InfoboxImageFiles(null, null);
-                    row.WikiIconFile = files.Icon;
-                    row.WikiImageFile = files.Image;
-                    row.ImageFilesRevisionId = page.RevisionId;
-                    pagesRead++;
-                }
-
-                await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken);
-            }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-            {
-                logger.LogWarning(exception, "Could not read {Count} wiki pages for their image names; they are retried next sync.", batch.Length);
-            }
-        }
-
+        var (pagesRead, pageRequests) = await ReadWikiFileNamesAsync(needNames, cancellationToken);
         if (pagesRead > 0)
         {
             await dbContext.SaveChangesAsync(cancellationToken);
@@ -203,36 +170,36 @@ public sealed class ItemImageSync(
             downloads.Add(plan);
         }
 
-        // 5. Download, save and only then delete stale files, in chunks so a stopped run keeps its progress.
+        // 5. Download what differs.
         Directory.CreateDirectory(imageStore.Directory);
-        var downloaded = 0;
-        var failed = 0;
-        foreach (var chunk in downloads.Chunk(SaveEvery))
+        var failedPlans = await DownloadAndStoreAsync(dbContext, downloads, cancellationToken);
+        var downloaded = downloads.Count - failedPlans.Count;
+        var failed = failedPlans.Count;
+
+        // 6. The feed can list a tile whose link is dead. An item that would have no picture, or only the old wiki guess,
+        //    takes its wiki icon or 3D render. The tile stays wanted, so every sync tries it again.
+        var withoutPicture = failedPlans
+            .Where(plan => IsTile(plan.Wanted!.Kind) && !HasChosenPicture(plan.Row))
+            .Select(plan => plan.Row)
+            .ToList();
+        if (withoutPicture.Count > 0)
         {
-            var results = await DownloadChunkAsync(chunk, cancellationToken);
-            var staleFor = new List<(long PageId, string? Keep)>();
-            foreach (var (plan, storageKey) in results)
-            {
-                if (storageKey is null)
-                {
-                    failed++;
-                    continue;
-                }
-
-                var row = plan.Row;
-                row.ImageStorageKey = storageKey;
-                row.ImageSourceUrl = plan.Wanted!.Url;
-                row.ImageSource = plan.Wanted.Kind;
-                row.ImageSourceFile = plan.Wanted.File;
-                staleFor.Add((row.PageId, Path.GetFileName(storageKey)));
-                downloaded++;
-            }
-
+            var (fallbackPages, fallbackRequests) = await ReadWikiFileNamesAsync(
+                withoutPicture.Where(row => row.ImageFilesRevisionId is null).ToList(), cancellationToken);
+            pagesRead += fallbackPages;
+            pageRequests += fallbackRequests;
             await dbContext.SaveChangesAsync(cancellationToken);
-            foreach (var (pageId, keep) in staleFor)
-            {
-                DeleteLocalFiles(pageId, keep);
-            }
+
+            var fallbacks = withoutPicture.Select(row => new Plan(row, WikiWantedFor(row))).ToList();
+            imageInfoRequests += await ResolveWikiFilesAsync(fallbacks, cancellationToken);
+            fallbacks.RemoveAll(plan => plan.Wanted?.Url is null);
+            var failedFallbacks = await DownloadAndStoreAsync(dbContext, fallbacks, cancellationToken);
+            downloaded += fallbacks.Count - failedFallbacks.Count;
+            failed += failedFallbacks.Count;
+            logger.LogWarning(
+                "{Count} item(s) without a picture have a dead tile link; {Fallbacks} now use the wiki picture: {Items}.",
+                withoutPicture.Count, fallbacks.Count - failedFallbacks.Count,
+                string.Join(", ", withoutPicture.Select(row => row.Name)));
         }
 
         foreach (var row in clears)
@@ -279,6 +246,94 @@ public sealed class ItemImageSync(
 
     private static bool HasTile(CatalogItem row) => row.ImageSource is Tile or PresetTile && row.ImageStorageKey is not null;
 
+    /// <summary>True when the item has a picture on disk that this sync chose, not the old wiki guess (no source).</summary>
+    private bool HasChosenPicture(CatalogItem row) =>
+        row.ImageStorageKey is not null
+        && row.ImageSource is not null
+        && File.Exists(Path.Combine(imageStore.Directory, Path.GetFileName(row.ImageStorageKey)));
+
+    /// <summary>Reads the infobox file names of the pages into the rows. The caller saves.</summary>
+    private async Task<(int PagesRead, int Requests)> ReadWikiFileNamesAsync(
+        IReadOnlyCollection<CatalogItem> rows,
+        CancellationToken cancellationToken)
+    {
+        var pagesRead = 0;
+        var requests = 0;
+        foreach (var batch in rows.Chunk(PageBatchSize))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                requests++;
+                var pages = await apiClient.GetPageContentsAsync(batch.Select(row => row.PageId).ToArray(), cancellationToken);
+                var byId = batch.ToDictionary(row => row.PageId);
+                foreach (var page in pages)
+                {
+                    if (!byId.TryGetValue(page.PageId, out var row))
+                    {
+                        continue;
+                    }
+
+                    var files = WikiCatalogParser.ParseInfobox(page.Wikitext) is { } infobox
+                        ? WikiCatalogParser.ReadImageFiles(infobox)
+                        : new InfoboxImageFiles(null, null);
+                    row.WikiIconFile = files.Icon;
+                    row.WikiImageFile = files.Image;
+                    row.ImageFilesRevisionId = page.RevisionId;
+                    pagesRead++;
+                }
+
+                await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(exception, "Could not read {Count} wiki pages for their image names; they are retried next sync.", batch.Length);
+            }
+        }
+
+        return (pagesRead, requests);
+    }
+
+    /// <summary>
+    /// Downloads, saves and only then deletes stale files, in chunks so a stopped run keeps its progress. Returns the
+    /// plans whose download failed; their rows and files are untouched.
+    /// </summary>
+    private async Task<List<Plan>> DownloadAndStoreAsync(
+        CatalogDbContext dbContext,
+        IReadOnlyCollection<Plan> plans,
+        CancellationToken cancellationToken)
+    {
+        var failed = new List<Plan>();
+        foreach (var chunk in plans.Chunk(SaveEvery))
+        {
+            var results = await DownloadChunkAsync(chunk, cancellationToken);
+            var staleFor = new List<(long PageId, string? Keep)>();
+            foreach (var (plan, storageKey) in results)
+            {
+                if (storageKey is null)
+                {
+                    failed.Add(plan);
+                    continue;
+                }
+
+                var row = plan.Row;
+                row.ImageStorageKey = storageKey;
+                row.ImageSourceUrl = plan.Wanted!.Url;
+                row.ImageSource = plan.Wanted.Kind;
+                row.ImageSourceFile = plan.Wanted.File;
+                staleFor.Add((row.PageId, Path.GetFileName(storageKey)));
+            }
+
+            await dbContext.SaveChangesAsync(cancellationToken);
+            foreach (var (pageId, keep) in staleFor)
+            {
+                DeleteLocalFiles(pageId, keep);
+            }
+        }
+
+        return failed;
+    }
+
     private bool IsCurrent(CatalogItem row, Wanted wanted)
     {
         if (row.ImageStorageKey is null
@@ -317,6 +372,12 @@ public sealed class ItemImageSync(
             }
         }
 
+        return WikiWantedFor(row);
+    }
+
+    /// <summary>The wiki icon, else the 3D render, else nothing. Null: the page was never read for its file names.</summary>
+    private static Wanted? WikiWantedFor(CatalogItem row)
+    {
         if (row.ImageFilesRevisionId is null)
         {
             return null;

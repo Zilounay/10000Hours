@@ -31,6 +31,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T27 · done · sonnet · wording rules, itemName above the picture, no level, no accuracy, bleed names; 43 + 29 tests, 24 h export clean (phone width checked with T19)
 - T28 · done · sonnet · CaliberFamilies table, nearest five of the family, caliber removed from the name, tile short names stored (FeedShortName); 168 tests
 - T29 · done · coordinator · old pictures came from the Cloudflare and browser cache (same file name, 24 h); image addresses now carry a content hash
+- T30 · done · coordinator · a dead tile link falls back to the wiki icon or 3D render; items with only a 3D render stay in the questions (Gil)
 
 Release (2026-12-14): the full review is done, main is pushed, "Web" and "Rounds" are green. The hours from 09:00 UTC that day were replaced by hand with the new questions (allowed by Gil, see "Key rules").
 
