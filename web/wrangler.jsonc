@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tenk-web",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+
+  // Static app shell. Only /ws/* runs the Worker first; every other request is
+  // served from ./public without invoking the Worker (falls back to it on a miss).
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/ws/*"]
+  },
+
+  "durable_objects": {
+    "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }]
+  },
+
+  // new_sqlite_classes is required for Durable Objects on the Workers Free plan.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+
+  "routes": [{ "pattern": "10000hours.meme", "custom_domain": true }],
+
+  "observability": { "enabled": true }
+}
