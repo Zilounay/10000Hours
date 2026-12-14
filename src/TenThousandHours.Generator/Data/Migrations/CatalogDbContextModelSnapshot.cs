@@ -197,6 +197,35 @@ namespace TenThousandHours.Data.Migrations
                     b.ToTable("StatCategories");
                 });
 
+            modelBuilder.Entity("TenThousandHours.Data.WikiSkippedPage", b =>
+                {
+                    b.Property<long>("PageId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("RevisionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("RuleVersion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("SkippedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("PageId");
+
+                    b.ToTable("WikiSkippedPages");
+                });
+
             modelBuilder.Entity("TenThousandHours.Data.WikiSourcePage", b =>
                 {
                     b.Property<long>("PageId")

@@ -15,6 +15,29 @@ public sealed class WikiSourcePage
     public DateTimeOffset? LastImportedAtUtc { get; set; }
 }
 
+/// <summary>
+/// A wiki page the importer looked at and did not take into the catalog, with the revision it looked at. The page is
+/// offered to the importer again only when the wiki revision or the title changes, or when the rules in
+/// <c>PageSkipRules</c> change (their <c>Version</c>). Failed requests are never recorded here. A successful import of
+/// the page removes the record.
+/// </summary>
+public sealed class WikiSkippedPage
+{
+    public long PageId { get; set; }
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>The wiki revision that was judged.</summary>
+    public long RevisionId { get; set; }
+
+    /// <summary>One of <c>SkipReasons</c>.</summary>
+    public string Reason { get; set; } = string.Empty;
+
+    /// <summary><c>PageSkipRules.Version</c> at the time of the decision.</summary>
+    public int RuleVersion { get; set; }
+
+    public DateTimeOffset SkippedAtUtc { get; set; }
+}
+
 public sealed class CatalogItem
 {
     public long PageId { get; set; }

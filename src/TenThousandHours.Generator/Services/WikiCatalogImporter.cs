@@ -44,6 +44,7 @@ public sealed class WikiCatalogImporter(
             discoveredPages.Values.Count(page => page.EntityKind == "quest"));
 
         await ImportPagesAsync(discoveredPages, cancellationToken);
+        await PruneSkipRecordsAsync(discoveredPages.Keys, cancellationToken);
         await SyncActiveFlagsAsync(discoveredPages.Keys, cancellationToken);
         await ProcessPendingPagesAsync(cancellationToken);
         await traderPriceSyncClient.SyncPricesAsync(cancellationToken);
@@ -52,19 +53,73 @@ public sealed class WikiCatalogImporter(
     public async Task DiscoverAndImportNewPagesAsync(CancellationToken cancellationToken)
     {
         var discoveredPages = await DiscoverPagesAsync(cancellationToken);
-        await SyncActiveFlagsAsync(discoveredPages.Keys, cancellationToken);
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var trackedIds = await dbContext.WikiSourcePages
-            .Select(page => page.PageId)
-            .ToHashSetAsync(cancellationToken);
-        var newPages = discoveredPages
-            .Where(page => !trackedIds.Contains(page.Key))
-            .ToDictionary(page => page.Key, page => page.Value);
+        await PruneSkipRecordsAsync(discoveredPages.Keys, cancellationToken);
 
-        if (newPages.Count > 0)
+        Dictionary<long, PageTarget> offered;
+        await using (var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken))
         {
-            logger.LogInformation("Importing {PageCount} newly discovered Tarkov Wiki pages.", newPages.Count);
-            await ImportPagesAsync(newPages, cancellationToken);
+            var trackedIds = await dbContext.WikiSourcePages
+                .Select(page => page.PageId)
+                .ToHashSetAsync(cancellationToken);
+            var skipped = await dbContext.WikiSkippedPages
+                .AsNoTracking()
+                .ToDictionaryAsync(skip => skip.PageId, cancellationToken);
+
+            // A skipped page is offered again only when the rules changed or its title changed (a rename shows up in
+            // the category listing; an edit is seen by the change monitor, which removes the record). Tracked pages
+            // are refreshed through their pending revision, not here.
+            offered = discoveredPages
+                .Where(page => skipped.TryGetValue(page.Key, out var skip)
+                    ? skip.RuleVersion != PageSkipRules.Version
+                        || !string.Equals(skip.Title, page.Value.Title, StringComparison.Ordinal)
+                    : !trackedIds.Contains(page.Key))
+                .ToDictionary(page => page.Key, page => page.Value);
+            logger.LogInformation(
+                "Discovered {DiscoveredCount} pages: {OfferedCount} offered to the importer, {SkippedCount} skipped before and unchanged, {TrackedCount} already tracked.",
+                discoveredPages.Count,
+                offered.Count,
+                discoveredPages.Keys.Count(skipped.ContainsKey) - offered.Keys.Count(skipped.ContainsKey),
+                trackedIds.Count);
+        }
+
+        if (offered.Count > 0)
+        {
+            logger.LogInformation("Importing {PageCount} newly discovered or re-checked Tarkov Wiki pages.", offered.Count);
+            await ImportPagesAsync(offered, cancellationToken);
+        }
+
+        // After the import, so that the skip records are current: skipped items are not reactivated.
+        await SyncActiveFlagsAsync(discoveredPages.Keys, cancellationToken);
+    }
+
+    // A page the wiki no longer lists (deleted, or moved out of every item category) is forgotten, so that it is
+    // looked at again if it comes back.
+    private async Task PruneSkipRecordsAsync(
+        IReadOnlyCollection<long> discoveredPageIds,
+        CancellationToken cancellationToken)
+    {
+        if (discoveredPageIds.Count == 0)
+        {
+            return;
+        }
+
+        var discovered = discoveredPageIds.ToHashSet();
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var gone = (await dbContext.WikiSkippedPages
+                .Select(skip => skip.PageId)
+                .ToListAsync(cancellationToken))
+            .Where(pageId => !discovered.Contains(pageId))
+            .ToArray();
+        foreach (var chunk in gone.Chunk(500))
+        {
+            await dbContext.WikiSkippedPages
+                .Where(skip => chunk.Contains(skip.PageId))
+                .ExecuteDeleteAsync(cancellationToken);
+        }
+
+        if (gone.Length > 0)
+        {
+            logger.LogInformation("Forgot {PageCount} skip records of pages the wiki no longer lists.", gone.Length);
         }
     }
 
@@ -87,7 +142,8 @@ public sealed class WikiCatalogImporter(
             page => page.PageId,
             page => new PageTarget(
                 page.EntityKind,
-                itemCategories.TryGetValue(page.PageId, out var category) ? category : "item"));
+                itemCategories.TryGetValue(page.PageId, out var category) ? category : "item",
+                Title: page.Title));
 
         logger.LogInformation("Refreshing {PageCount} changed Tarkov Wiki pages.", targets.Count);
         await ImportPagesAsync(targets, cancellationToken);
@@ -129,7 +185,8 @@ public sealed class WikiCatalogImporter(
                     discovered[member.PageId] = new PageTarget(
                         category.EntityKind,
                         category.EntityKind == "quest" ? "quest" : category.EntityKind,
-                        category.Priority);
+                        category.Priority,
+                        member.Title);
                 }
             }
 
@@ -145,6 +202,7 @@ public sealed class WikiCatalogImporter(
     {
         var pageIds = targets.Keys.ToArray();
         var importedCount = 0;
+        var skippedByReason = new Dictionary<string, int>();
 
         for (var offset = 0; offset < pageIds.Length; offset += PageBatchSize)
         {
@@ -163,8 +221,19 @@ public sealed class WikiCatalogImporter(
             var questRows = await dbContext.QuestRecords
                 .Where(quest => batchIds.Contains(quest.PageId))
                 .ToDictionaryAsync(quest => quest.PageId, cancellationToken);
+            var skipRows = await dbContext.WikiSkippedPages
+                .Where(skip => batchIds.Contains(skip.PageId))
+                .ToDictionaryAsync(skip => skip.PageId, cancellationToken);
             var statCategories = await dbContext.StatCategories
                 .ToDictionaryAsync(category => category.Key, cancellationToken);
+
+            // The wiki answers without content for a page that is gone. Nothing is recorded: without a revision there
+            // is nothing to compare, and a page that is gone is not discovered next time.
+            var answeredIds = pageContents.Select(content => content.PageId).ToHashSet();
+            foreach (var missingId in batchIds.Where(id => !answeredIds.Contains(id)))
+            {
+                logger.LogInformation("The wiki returned no content for page {PageId}; it is not recorded.", missingId);
+            }
 
             foreach (var page in pageContents)
             {
@@ -175,14 +244,24 @@ public sealed class WikiCatalogImporter(
 
                 var infobox = WikiCatalogParser.ParseInfobox(page.Wikitext);
                 var isQuest = target.EntityKind == "quest";
-                if (isQuest && !IsQuestPage(page.Wikitext, infobox))
+                var skipReason = PageSkipRules.Evaluate(page.Title, target.EntityKind, page.Wikitext, infobox);
+                if (skipReason is not null)
                 {
+                    RecordSkip(dbContext, page, skipReason, trackedPages, itemRows, skipRows);
+                    skippedByReason[skipReason] = skippedByReason.GetValueOrDefault(skipReason) + 1;
+                    logger.LogInformation(
+                        "Skipped page {PageId} \"{Title}\" at revision {RevisionId}: {Reason}.",
+                        page.PageId,
+                        page.Title,
+                        page.RevisionId,
+                        skipReason);
                     continue;
                 }
 
-                if (!isQuest && (infobox is null || infobox.TemplateName.Contains("quest", StringComparison.OrdinalIgnoreCase)))
+                // A page that is usable now (new infobox, renamed, rules changed) is no longer skipped.
+                if (skipRows.Remove(page.PageId, out var oldSkip))
                 {
-                    continue;
+                    dbContext.WikiSkippedPages.Remove(oldSkip);
                 }
 
                 if (!trackedPages.TryGetValue(page.PageId, out var sourcePage))
@@ -280,7 +359,47 @@ public sealed class WikiCatalogImporter(
         }
 
         questionGenerator.RefreshCatalog();
-        logger.LogInformation("Tarkov Wiki import finished; {PageCount} pages were imported.", importedCount);
+        logger.LogInformation(
+            "Tarkov Wiki import finished; {PageCount} pages were imported, {SkippedCount} skipped{Reasons}.",
+            importedCount,
+            skippedByReason.Values.Sum(),
+            skippedByReason.Count == 0
+                ? string.Empty
+                : " (" + string.Join(", ", skippedByReason.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key} {pair.Value}")) + ")");
+    }
+
+    private static void RecordSkip(
+        CatalogDbContext dbContext,
+        WikiPageContent page,
+        string reason,
+        IReadOnlyDictionary<long, WikiSourcePage> trackedPages,
+        IReadOnlyDictionary<long, CatalogItem> itemRows,
+        IDictionary<long, WikiSkippedPage> skipRows)
+    {
+        if (!skipRows.TryGetValue(page.PageId, out var skip))
+        {
+            skip = new WikiSkippedPage { PageId = page.PageId };
+            skipRows.Add(page.PageId, skip);
+            dbContext.WikiSkippedPages.Add(skip);
+        }
+
+        skip.Title = page.Title;
+        skip.RevisionId = page.RevisionId;
+        skip.Reason = reason;
+        skip.RuleVersion = PageSkipRules.Version;
+        skip.SkippedAtUtc = DateTimeOffset.UtcNow;
+
+        // A page that is already in the catalog stays there but is no longer used; its pending revision is answered.
+        if (trackedPages.TryGetValue(page.PageId, out var sourcePage))
+        {
+            sourcePage.PendingRevisionId = null;
+            sourcePage.PendingRevisionAtUtc = null;
+        }
+
+        if (itemRows.TryGetValue(page.PageId, out var item))
+        {
+            item.IsActive = false;
+        }
     }
 
     private static CatalogItem UpsertItem(
@@ -338,8 +457,8 @@ public sealed class WikiCatalogImporter(
         return null;
     }
 
-    // Items that no wiki category lists any more are marked inactive so the generator skips them.
-    // Items that reappear are reactivated. A discovery that found nothing is treated as a failure.
+    // Items that no wiki category lists any more, or that the importer skipped, are marked inactive so the generator
+    // skips them. Items that reappear are reactivated. A discovery that found nothing is treated as a failure.
     private async Task SyncActiveFlagsAsync(
         IReadOnlyCollection<long> discoveredPageIds,
         CancellationToken cancellationToken)
@@ -350,8 +469,13 @@ public sealed class WikiCatalogImporter(
             return;
         }
 
-        var discovered = discoveredPageIds.ToHashSet();
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        // A page that was skipped on purpose counts as not listed: it is deactivated and never reactivated.
+        var skippedIds = await dbContext.WikiSkippedPages
+            .Select(skip => skip.PageId)
+            .ToListAsync(cancellationToken);
+        var discovered = discoveredPageIds.Except(skippedIds).ToHashSet();
         var flags = await dbContext.CatalogItems
             .AsNoTracking()
             .Select(item => new { item.PageId, item.IsActive })
@@ -404,11 +528,6 @@ public sealed class WikiCatalogImporter(
         quest.ObjectivesJson = SerializeSection(page.Wikitext, "Objectives");
         quest.RewardsJson = SerializeSection(page.Wikitext, "Rewards");
     }
-
-    private static bool IsQuestPage(string wikitext, ParsedInfobox? infobox) =>
-        infobox?.TemplateName.Contains("quest", StringComparison.OrdinalIgnoreCase) == true
-        || wikitext.Contains("==Objectives==", StringComparison.OrdinalIgnoreCase)
-        || wikitext.Contains("==Rewards==", StringComparison.OrdinalIgnoreCase);
 
     private static string BuildRequirements(IReadOnlyDictionary<string, string>? fields)
     {
@@ -464,5 +583,5 @@ public sealed class WikiCatalogImporter(
 
     private sealed record CategoryRoot(string Title, string EntityKind, int Priority);
 
-    private sealed record PageTarget(string EntityKind, string CategoryKey, int Priority = 0);
+    private sealed record PageTarget(string EntityKind, string CategoryKey, int Priority = 0, string Title = "");
 }

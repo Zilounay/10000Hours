@@ -9,7 +9,8 @@ SQLite lives at `src/TenThousandHours.Generator/App_Data/10000Hours.db` by defau
 - `StatCategories` defines canonical statistic keys, display names, value kinds, units, aliases, and comparison mode. Adding an unfamiliar stat means adding a category row, not changing the database schema.
 - `ItemStats` stores each item/stat value separately. Numeric values use canonical units. Comparisons use the same `StatCategoryKey` and normalized `ContextKey`; `ContextJson` keeps the qualifiers (for example, trader and loyalty level for a price). `OriginalValue` preserves the wiki's source text.
 - `QuestRecords` stores quest requirements, objectives, and rewards as JSON arrays so new kinds can be represented without schema migrations.
-- `WikiSyncStates` stores the daily change-feed checkpoint.
+- `WikiSkippedPages` records pages the importer looked at and left out: page ID, title, the wiki revision judged, the reason (`no-infobox`, `quest-infobox`, `not-quest-page`), the rule version and the time. See "Skipped pages".
+- `WikiSyncStates` stores the change-feed checkpoint.
 
 Examples of stat keys are `weight`, `recoil`, `damage`, `penetration`, `bullet_velocity`, `healing`, `vendor_price`, and `trader_buy_price`. Trader offers retain their source currency, direction, trader, and (for purchases) loyalty level in their unit and context, so only comparable offers are grouped together.
 
@@ -83,6 +84,16 @@ Trader questions never show the loyalty level: all levels of a trader (per curre
 ## Source and update flow
 
 The source is the Tarkov Wiki's MediaWiki API. The initial import creates one `WikiSourcePages` row for each successfully parsed item or quest page, recording its page ID, revision ID, timestamp, and canonical URL.
+
+## Skipped pages
+
+`PageSkipRules` (one class) decides whether a wiki page is left out of the catalog; the reasons are in `SkipReasons`. The importer records every skipped page in `WikiSkippedPages` with the revision it judged, so a sync does not fetch it again. A skipped page is offered to the importer again only when:
+
+- its wiki revision changes (the change monitor removes the record when it sees a newer edit),
+- its title changes (a rename shows in the category listing), or
+- `PageSkipRules.Version` is higher than the version stored in the record. Anyone who adds or changes a rule increases `Version`; the next sync then judges every older record again (one fetch of those pages) and renews or removes it.
+
+A successful import of the page removes its record. A page the wiki no longer lists loses its record. A failed request (HTTP error, timeout) records nothing, and neither does a page the wiki returns no content for, so those are retried. A skipped page that already has a catalog item (it lost its infobox, or a rule such as keys and maps now excludes it) becomes inactive, and `SyncActiveFlagsAsync` does not reactivate it while the record exists.
 
 ## Item images
 

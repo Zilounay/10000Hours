@@ -23,6 +23,16 @@ internal sealed class FakeWeb : HttpMessageHandler, IHttpClientFactory
     /// <summary>The English file of the feed: "{id} ShortName" keys.</summary>
     public string ItemsEnglishJson { get; set; } = """{"data":{}}""";
     public HashSet<string> FailingUrls { get; } = [];
+
+    /// <summary>Category title (without "Category:") to the pages it lists: page id and the title it is listed under.</summary>
+    public Dictionary<string, List<(long PageId, string Title)>> Categories { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What the recent-changes list answers: page id, revision and title of an edit.</summary>
+    public List<(long PageId, long Revision, string Title)> RecentChanges { get; } = [];
+
+    /// <summary>When true, every request for page contents answers HTTP 500.</summary>
+    public bool PageContentsFail { get; set; }
+    public int PageContentRequests => Requests.Count(url => url.Contains("wiki.test/api.php", StringComparison.Ordinal) && url.Contains("prop=revisions", StringComparison.Ordinal));
     public List<string> Requests { get; } = [];
 
     public int Count(string hostPart) => Requests.Count(url => url.Contains(hostPart, StringComparison.Ordinal));
@@ -83,6 +93,11 @@ internal sealed class FakeWeb : HttpMessageHandler, IHttpClientFactory
 
         if (url.StartsWith("https://wiki.test/api.php", StringComparison.Ordinal))
         {
+            if (PageContentsFail && url.Contains("prop=revisions", StringComparison.Ordinal))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+            }
+
             return Task.FromResult(Json(WikiApi(request.RequestUri.Query)));
         }
 
@@ -111,6 +126,34 @@ internal sealed class FakeWeb : HttpMessageHandler, IHttpClientFactory
             }
 
             return JsonSerializer.Serialize(new { query = new { pages } });
+        }
+
+        if (parameters["list"] == "categorymembers")
+        {
+            var members = Categories.TryGetValue(parameters["cmtitle"]!["Category:".Length..], out var listed) ? listed : [];
+            return JsonSerializer.Serialize(new
+            {
+                query = new { categorymembers = members.Select(member => new { pageid = member.PageId, ns = 0, title = member.Title }) }
+            });
+        }
+
+        if (parameters["list"] == "recentchanges")
+        {
+            return JsonSerializer.Serialize(new
+            {
+                query = new
+                {
+                    recentchanges = RecentChanges.Select((change, index) => new
+                    {
+                        rcid = index + 1,
+                        pageid = change.PageId,
+                        revid = change.Revision,
+                        ns = 0,
+                        title = change.Title,
+                        timestamp = "2026-01-01T00:00:00Z"
+                    })
+                }
+            });
         }
 
         var result = new Dictionary<string, object>();

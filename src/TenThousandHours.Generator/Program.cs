@@ -31,9 +31,7 @@ builder.Services.AddDbContextFactory<CatalogDbContext>(options =>
 builder.Services.AddOptions<WikiSyncOptions>()
     .Bind(builder.Configuration.GetSection("WikiSync"))
     .Validate(options => Uri.TryCreate(options.ApiUrl, UriKind.Absolute, out _),
-        "WikiSync:ApiUrl must be an absolute URL.")
-    .Validate(options => options.DailyRunHourUtc is >= 0 and <= 23,
-        "WikiSync:DailyRunHourUtc must be between 0 and 23.");
+        "WikiSync:ApiUrl must be an absolute URL.");
 builder.Services.AddTransient<CountingHandler>();
 builder.Services.ConfigureHttpClientDefaults(defaults => defaults.AddHttpMessageHandler<CountingHandler>());
 builder.Services.AddHttpClient("tarkov-wiki", (serviceProvider, client) =>

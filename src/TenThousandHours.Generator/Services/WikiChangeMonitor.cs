@@ -18,10 +18,12 @@ public sealed class WikiChangeMonitor(
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var sourcePages = await dbContext.WikiSourcePages
             .ToDictionaryAsync(page => page.PageId, cancellationToken);
+        var skipRecords = await dbContext.WikiSkippedPages
+            .ToDictionaryAsync(skip => skip.PageId, cancellationToken);
         var syncState = await dbContext.WikiSyncStates
             .SingleOrDefaultAsync(state => state.Key == SyncStateKey, cancellationToken);
 
-        if (sourcePages.Count == 0)
+        if (sourcePages.Count == 0 && skipRecords.Count == 0)
         {
             SaveSuccessfulRun(syncState, scanStartedAtUtc, dbContext);
             await dbContext.SaveChangesAsync(cancellationToken);
@@ -37,14 +39,27 @@ public sealed class WikiChangeMonitor(
             cancellationToken);
 
         var updatedPageIds = new HashSet<long>();
+        var releasedSkipCount = 0;
         foreach (var change in changes)
         {
+            skipRecords.TryGetValue(change.PageId, out var skipRecord);
             if (!sourcePages.TryGetValue(change.PageId, out var sourcePage))
             {
+                // A skipped page that was edited is offered to the importer again by the next discovery.
+                if (skipRecord is not null && change.RevisionId > skipRecord.RevisionId)
+                {
+                    dbContext.WikiSkippedPages.Remove(skipRecord);
+                    skipRecords.Remove(change.PageId);
+                    releasedSkipCount++;
+                }
+
                 continue;
             }
 
-            var lastKnownRevisionId = sourcePage.PendingRevisionId ?? sourcePage.ImportedRevisionId;
+            // A tracked page that was skipped at some revision is not refreshed again for that revision.
+            var lastKnownRevisionId = Math.Max(
+                sourcePage.PendingRevisionId ?? sourcePage.ImportedRevisionId,
+                skipRecord?.RevisionId ?? 0);
             if (change.RevisionId <= lastKnownRevisionId)
             {
                 continue;
@@ -61,9 +76,10 @@ public sealed class WikiChangeMonitor(
         await dbContext.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation(
-            "Wiki change scan checked {ChangeCount} recent edits and marked {UpdatedPageCount} tracked pages for refresh. Page contents were not fetched.",
+            "Wiki change scan checked {ChangeCount} recent edits, marked {UpdatedPageCount} tracked pages for refresh and released {ReleasedSkipCount} skipped pages. Page contents were not fetched.",
             changes.Count,
-            updatedPageIds.Count);
+            updatedPageIds.Count,
+            releasedSkipCount);
     }
 
     private static void SaveSuccessfulRun(
