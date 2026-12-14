@@ -103,7 +103,15 @@ public sealed class WikiCatalogImporter(
         var templatePages = new HashSet<long>();
         foreach (var template in PageSkipRules.ExcludedTemplates)
         {
-            templatePages.UnionWith(await apiClient.GetPageIdsUsingTemplateAsync(template, cancellationToken));
+            var users = await apiClient.GetPageIdsUsingTemplateAsync(template, cancellationToken);
+            if (users.Count == 0)
+            {
+                // An excluded template always has pages. An empty list would bring every excluded item back.
+                logger.LogWarning("The wiki lists no page that uses {Template}; the stored catalog is not judged again.", template);
+                return;
+            }
+
+            templatePages.UnionWith(users);
         }
 
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);

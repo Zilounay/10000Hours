@@ -197,6 +197,7 @@ public sealed class KeyMapRuleTests : IAsyncLifetime
 
         // The wiki page no longer uses the key infobox (page 2), and the map item is renamed in the stored catalog (4).
         _web.AddPage(2, "Dorm room 118", Item);
+        _web.AddPage(99, "Another key page", KeyBox);
         await using (var db = _catalog.CreateDbContext())
         {
             await db.WikiSourcePages.Where(page => page.PageId == 4).ExecuteUpdateAsync(set => set.SetProperty(page => page.Title, "Factory plan"), TestContext.Current.CancellationToken);
@@ -210,6 +211,19 @@ public sealed class KeyMapRuleTests : IAsyncLifetime
         Assert.False(active[3]);
         Assert.Equal([3L], (await SkipsAsync()).Keys);
         Assert.Equal(0, _web.PageContentRequests);
+    }
+
+    [Fact]
+    public async Task An_empty_template_listing_changes_nothing()
+    {
+        await SeedOldCatalogAsync();
+        await SyncAsync();
+        _web.AddPage(2, "Dorm room 118", Item);
+
+        await SyncAsync();
+
+        Assert.Equal([2L, 3L, 4L], (await SkipsAsync()).Keys.Order());
+        Assert.False((await ActiveAsync())[2]);
     }
 
     [Fact]
