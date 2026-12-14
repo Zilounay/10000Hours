@@ -16,7 +16,7 @@ Hosting for this project moves to Cloudflare. Azure is not used for 10000 Hours:
 ## Key rules (do not break)
 
 - **Round math is the contract.** `round = floor(unixSeconds / 20)`. Seconds 0–14 of a round are the question phase and seconds 15–19 are the reveal. One UTC hour = 180 rounds, aligned to the hour. The generator, the client and the Durable Object must all use this.
-- **A published hour file is immutable.** Never regenerate or overwrite an hour that is already published. Otherwise players on old and new files see different questions for the same round.
+- **A published hour file is immutable.** Never regenerate or overwrite an hour that is already published. Otherwise players on old and new files see different questions for the same round. **This binds the automated pipeline** (decided by Gil, 2026-12-14): when we work on the project, the coordinator may replace published hours by hand, so new questions show at once. Prefer hours that have not started yet. History is not important.
 - **Batches.** Each run generates the hours from `coveredUntilUtc` (taken from the manifest, or from the next full hour if there is no manifest; if `coveredUntilUtc` is already in the past, from the hour running now, so an outage is never back-filled) up to `now + 24h`. In steady state that is about 12 new hours per run, published 12 h ahead. A late or failed run therefore never leaves the site without questions. `export` exits non-zero and writes nothing if more than 10% of the rounds of any hour have no question.
 - **The answer key is in the hour file (v1).** This is acceptable while there are no scores. When a leaderboard is added, the key moves into the Durable Object (future ticket T9).
 
@@ -231,6 +231,7 @@ Order: T10 first. Then the code tickets, one at a time because several edit the 
 - T11 comes first because it stops a broken generator from publishing hours that can never be replaced, and T21–T26 change the generator a lot. T27 is next: it is small, players see it at once, and the later question tickets build on its wording. Then T21, because it fixes the biggest complaint (65% money questions).
 - T17–T20 come from Gil's first test of the live site, T21–T26 from the second, T27 and T28 from the third (all 2026-12-14).
 - Steps for Gil: check the tiers in T25, and create the token in T20. The weights in T21 are decided.
+- **This run (decided by Gil, 2026-12-14):** nothing is pushed or deployed until every code ticket is merged locally and the full review is done. The coordinator does the checks that say "shows Gil" (T17, T21, T23, T25, T26, T28) and gives Gil one review page at the end. T25 ships with the proposed tiers; Gil corrects them afterwards. T10 and the live checks of T11, T14, T16 and T20 happen after the final deploy.
 
 The "Key rules" above still apply, including: a published hour file is never replaced.
 

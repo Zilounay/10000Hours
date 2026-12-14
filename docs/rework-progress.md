@@ -12,7 +12,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T7 · done · haiku · web.yml; deployed to 10000hours.meme (old Azure A record 51.12.73.245 deleted with Gil's OK); page and live vote checked
 - T8 · done · sonnet · README, catalog docs, Azure workflow removed, curl smoke checks passed; Gil: browser/phone checks + delete the Azure App Service
 - T10 · todo · Gil + coordinator · production acceptance
-- T11 · todo · sonnet · publishing safety: upload order, empty catalog, no backfill
+- T11 · done · sonnet · publishing safety: upload order, empty catalog, no backfill; 34 tests pass (live run checked after the final deploy)
 - T12 · todo · sonnet · wiki sync retries skipped pages
 - T13 · todo · opus · dead sockets, late alarm
 - T14 · todo · haiku · action versions, npm scripts, 60-day schedule, .gitignore
