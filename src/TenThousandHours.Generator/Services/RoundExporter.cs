@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using TenThousandHours.Data;
+using TenThousandHours.Questions;
 
 namespace TenThousandHours.Services;
 
@@ -17,7 +18,8 @@ public sealed record HourFileRound(
     string? Image,
     IReadOnlyList<HourFileAnswer>? Answers,
     int? Correct,
-    string? ItemName = null);
+    string? ItemName = null,
+    string? Category = null);
 
 public sealed record HourFile(
     int Version,
@@ -99,6 +101,8 @@ public sealed class RoundExporter(
 
     public static string SerializeHourFile(HourFile file) => JsonSerializer.Serialize(file, JsonOptions);
 
+    public static HourFile? ParseHourFile(string json) => JsonSerializer.Deserialize<HourFile>(json, JsonOptions);
+
     public static string SerializeManifest(Manifest manifest) => JsonSerializer.Serialize(manifest, JsonOptions);
 
     public static Manifest? ParseManifest(string json) => JsonSerializer.Deserialize<Manifest>(json, JsonOptions);
@@ -130,7 +134,7 @@ public sealed class RoundExporter(
 
         var rounds = questions
             .Select((question, index) => question is null
-                ? new HourFileRound(firstRound + index, null, null, null, null, null)
+                ? new HourFileRound(firstRound + index, null, null, null, null)
                 : new HourFileRound(
                     firstRound + index,
                     question.Question,
@@ -142,7 +146,8 @@ public sealed class RoundExporter(
                             answer.RevealDetail))
                         .ToArray(),
                     question.CorrectAnswerIndex,
-                    question.ItemName))
+                    question.ItemName,
+                    question.Category))
             .ToArray();
 
         return new HourFile(1, GameSlug, FormatUtc(hourStartUtc), RoundSeconds, QuestionSeconds, rounds);

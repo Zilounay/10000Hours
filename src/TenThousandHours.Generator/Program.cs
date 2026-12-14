@@ -1,5 +1,6 @@
 using TenThousandHours.Configuration;
 using TenThousandHours.Data;
+using TenThousandHours.Questions;
 using TenThousandHours.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -9,7 +10,7 @@ using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-const string usage = "Usage: dotnet run -- <import|sync|prices|sample [count]|export --out <dir> [--from <utc hour>] [--until <utc hour>] [--manifest <path or url>]>";
+const string usage = "Usage: dotnet run -- <import|sync|prices|sample [count] [--category <key>]|stats <dir>|export --out <dir> [--from <utc hour>] [--until <utc hour>] [--manifest <path or url>]>";
 
 if (args.Length == 0 || !IsKnownCommand(args[0]))
 {
@@ -51,6 +52,7 @@ builder.Services.AddSingleton<WikiChangeMonitor>();
 builder.Services.AddSingleton<WikiCatalogApiClient>();
 builder.Services.AddSingleton<TarkovTraderPriceSyncClient>();
 builder.Services.AddSingleton<WikiCatalogImporter>();
+builder.Services.AddSingleton(_ => QuestionWeights.FromConfiguration(builder.Configuration));
 builder.Services.AddSingleton<QuizQuestionGenerator>();
 builder.Services.AddSingleton<CatalogSyncJob>();
 builder.Services.AddSingleton<RoundExporter>();
@@ -67,6 +69,8 @@ try
         await dbContext.Database.MigrateAsync();
     }
 
+    // Wrong question weights stop every command, also the ones that only refresh the catalog.
+    var generator = host.Services.GetRequiredService<QuizQuestionGenerator>();
     var job = host.Services.GetRequiredService<CatalogSyncJob>();
     switch (command)
     {
@@ -77,7 +81,10 @@ try
             await job.SyncAsync(CancellationToken.None);
             break;
         case "sample":
-            await PrintSampleAsync(host.Services.GetRequiredService<QuizQuestionGenerator>(), args);
+            await PrintSampleAsync(generator, args, builder.Configuration["category"]);
+            break;
+        case "stats":
+            await PrintStatsAsync(generator, args);
             break;
         case "export":
             await RunExportAsync(host.Services, builder.Configuration, builder.Environment.ContentRootPath);
@@ -96,7 +103,7 @@ catch (Exception exception)
 }
 
 static bool IsKnownCommand(string value) =>
-    value is "import" or "sync" or "prices" or "sample" or "export";
+    value is "import" or "sync" or "prices" or "sample" or "stats" or "export";
 
 static async Task RunExportAsync(IServiceProvider services, IConfiguration configuration, string contentRoot)
 {
@@ -177,22 +184,37 @@ static async Task<Manifest?> LoadManifestAsync(string? source)
         ?? throw new InvalidOperationException("The manifest is empty or invalid.");
 }
 
-// Debug command: prints generated questions for consecutive rounds so a human can check they read well.
-static async Task PrintSampleAsync(QuizQuestionGenerator generator, string[] args)
+// Debug command: prints generated questions, from the round running now, so a human can check they read well.
+static async Task PrintSampleAsync(QuizQuestionGenerator generator, string[] args, string? category)
 {
-    var count = args.Length > 1 && int.TryParse(args[1], out var parsed) && parsed > 0 ? parsed : 50;
-    var firstRound = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 20;
-    for (var index = 0; index < count; index++)
+    if (category is not null && !generator.Schedule.Categories.Contains(category))
     {
-        var round = firstRound + index;
-        var question = await generator.GenerateAsync("escape-from-tarkov", round);
-        if (question is null)
+        throw new ArgumentException(
+            $"Category \"{category}\" is not in the cycle (unknown, weight 0 or no question source). "
+            + $"In the cycle: {string.Join(", ", generator.Schedule.Categories)}. "
+            + $"To try one that is off, add --{QuestionWeights.ConfigurationSection}:<key>=1.");
+    }
+
+    var count = args.Length > 1 && int.TryParse(args[1], out var parsed) && parsed > 0 ? parsed : 50;
+    var round = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / RoundExporter.RoundSeconds;
+    // A category without any question (an empty catalog) must not search for ever.
+    var lastRound = round + Math.Max(count, 100L) * generator.Schedule.Cycle.Count;
+    for (var printed = 0; printed < count && round < lastRound; round++)
+    {
+        var question = await generator.GenerateAsync(RoundExporter.GameSlug, round);
+        if (category is not null && question?.Category != category)
         {
-            Console.WriteLine($"#{index + 1} (round {round}): no question");
             continue;
         }
 
-        Console.WriteLine($"#{index + 1} (round {round}) "
+        printed++;
+        if (question is null)
+        {
+            Console.WriteLine($"#{printed} (round {round}): no question");
+            continue;
+        }
+
+        Console.WriteLine($"#{printed} (round {round}, {question.Category}) "
             + (question.ItemName is { } itemName ? $"[{itemName}] " : string.Empty)
             + question.Question
             + (question.QuestionItemPageId is { } pageId ? $"  [image of page {pageId}]" : string.Empty));
@@ -203,5 +225,19 @@ static async Task PrintSampleAsync(QuizQuestionGenerator generator, string[] arg
                 + (option.RevealDetail is null ? string.Empty : $"   ({option.RevealDetail})")
                 + (answer == question.CorrectAnswerIndex ? "   <== correct" : string.Empty));
         }
+    }
+}
+
+static async Task PrintStatsAsync(QuizQuestionGenerator generator, string[] args)
+{
+    if (args.Length < 2 || args[1].StartsWith("--", StringComparison.Ordinal))
+    {
+        throw new ArgumentException("stats requires the folder of an export: stats <dir>.");
+    }
+
+    var stats = await RoundStats.ReadAsync(Path.GetFullPath(args[1]));
+    foreach (var line in stats.Format(generator.Schedule))
+    {
+        Console.WriteLine(line);
     }
 }

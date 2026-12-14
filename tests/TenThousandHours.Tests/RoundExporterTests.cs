@@ -24,7 +24,8 @@ public sealed class RoundExporterTests : IAsyncLifetime
         await db.Database.MigrateAsync();
         db.StatCategories.AddRange(
             new StatCategory { Key = "weight", DisplayName = "Weight", CanonicalUnit = "kg" },
-            new StatCategory { Key = "damage", DisplayName = "Damage" });
+            new StatCategory { Key = "damage", DisplayName = "Damage" },
+            new StatCategory { Key = "type", DisplayName = "Type", ValueKind = "text", ComparisonMode = "none" });
         for (var i = 1; i <= 30; i++)
         {
             var item = new CatalogItem
@@ -41,6 +42,7 @@ public sealed class RoundExporterTests : IAsyncLifetime
             }
 
             db.CatalogItems.Add(item);
+            db.ItemStats.Add(new ItemStat { Item = item, StatCategoryKey = "type", TextValue = "Round" });
             db.ItemStats.Add(new ItemStat { Item = item, StatCategoryKey = "weight", NumericValue = i * 0.37, Unit = "kg", OriginalValue = $"{i * 0.37} kg" });
             db.ItemStats.Add(new ItemStat { Item = item, StatCategoryKey = "damage", NumericValue = 20 + i * 3, OriginalValue = $"{20 + i * 3}" });
         }
@@ -56,7 +58,7 @@ public sealed class RoundExporterTests : IAsyncLifetime
     }
 
     private RoundExporter CreateExporter() =>
-        new(new QuizQuestionGenerator(_factory), _factory, NullLogger<RoundExporter>.Instance);
+        new(TestCatalog.CreateGenerator(_factory), _factory, NullLogger<RoundExporter>.Instance);
 
     private async Task<ExportResult> ExportAsync(string name, DateTime? from, DateTime? until, Manifest? manifest = null) =>
         await CreateExporter().ExportAsync(

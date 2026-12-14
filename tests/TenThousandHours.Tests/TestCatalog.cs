@@ -1,0 +1,103 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using TenThousandHours.Data;
+using TenThousandHours.Questions;
+
+namespace TenThousandHours.Tests;
+
+/// <summary>A temporary catalog database, filled item by item.</summary>
+internal sealed class TestCatalog : IDbContextFactory<CatalogDbContext>, IAsyncDisposable
+{
+    /// <summary>The weights decided in the rework plan.</summary>
+    public static readonly IReadOnlyDictionary<string, int> PlanWeights = new Dictionary<string, int>
+    {
+        ["ammo"] = 5, ["parts"] = 5, ["quests"] = 3, ["armor"] = 3, ["trader-buys"] = 3, ["trader-sells"] = 3,
+        ["slots"] = 2, ["weapons"] = 2, ["caliber"] = 2, ["supplies"] = 2, ["ammo-other"] = 2, ["weight"] = 1,
+        ["loot-xp"] = 1, ["parts-other"] = 0
+    };
+
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"tth-catalog-{Guid.NewGuid():N}.db");
+    private readonly List<CatalogItem> _items = [];
+    private readonly List<ItemStat> _stats = [];
+    private long _nextPageId = 1;
+
+    public static QuizQuestionGenerator CreateGenerator(
+        IDbContextFactory<CatalogDbContext> factory,
+        IReadOnlyDictionary<string, int>? weights = null,
+        IEnumerable<IQuestionSource>? sources = null) =>
+        new(
+            factory,
+            new QuestionWeights(weights ?? PlanWeights),
+            NullLogger<QuizQuestionGenerator>.Instance,
+            sources ?? QuestionSources.All);
+
+    public CatalogDbContext CreateDbContext() =>
+        new(new DbContextOptionsBuilder<CatalogDbContext>().UseSqlite($"Data Source={_path}").Options);
+
+    /// <summary>Adds an item. A stat value is a number or a text.</summary>
+    public CatalogItem Add(string type, string name, params (string Key, object Value)[] stats)
+    {
+        var id = _nextPageId++;
+        var item = new CatalogItem
+        {
+            PageId = id,
+            SourcePage = new WikiSourcePage { PageId = id, Title = name, EntityKind = "item" },
+            Name = name,
+            CategoryKey = "item",
+            IsActive = true
+        };
+        _items.Add(item);
+        foreach (var (key, value) in stats.Prepend(("type", type)))
+        {
+            _stats.Add(new ItemStat
+            {
+                Item = item,
+                StatCategoryKey = key,
+                NumericValue = value is string ? null : Convert.ToDouble(value),
+                TextValue = value as string,
+                OriginalValue = value.ToString()
+            });
+        }
+
+        return item;
+    }
+
+    public void AddOffer(CatalogItem item, string trader, bool playerBuys, double price)
+    {
+        var direction = playerBuys ? "buy-from-trader" : "sell-to-trader";
+        _stats.Add(new ItemStat
+        {
+            Item = item,
+            StatCategoryKey = playerBuys ? "trader_buy_price" : "vendor_price",
+            NumericValue = price,
+            Unit = "RUB",
+            ContextKey = $"trader:{trader}:{direction}:RUB:level:any",
+            ContextJson = JsonSerializer.Serialize(new { traderName = trader })
+        });
+    }
+
+    public async Task SaveAsync(CancellationToken cancellationToken)
+    {
+        await using var db = CreateDbContext();
+        await db.Database.MigrateAsync(cancellationToken);
+        db.StatCategories.AddRange(_stats
+            .Select(stat => stat.StatCategoryKey)
+            .Distinct()
+            .Select(key => new StatCategory { Key = key, DisplayName = key }));
+        db.CatalogItems.AddRange(_items);
+        db.ItemStats.AddRange(_stats);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        foreach (var path in new[] { _path, _path + "-wal", _path + "-shm" })
+        {
+            try { File.Delete(path); } catch (IOException) { }
+        }
+
+        return ValueTask.CompletedTask;
+    }
+}

@@ -58,8 +58,9 @@ The data bucket allows `http://localhost:8787`, so this works without the genera
 ```powershell
 cd src/TenThousandHours.Generator
 dotnet run -- sync            # the first run imports the whole catalog and takes a few minutes
-dotnet run -- sample 10       # optional: print some questions
+dotnet run -- sample 10       # optional: print some questions (--category ammo for one category)
 dotnet run -- export --out ./out
+dotnet run -- stats ./out     # optional: the number of questions per category
 npx http-server ./out -p 8788 --cors -c-1
 ```
 
