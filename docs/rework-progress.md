@@ -2,11 +2,11 @@
 
 The coordinator updates this file after every ticket. Format: ticket · status (todo / done / blocked) · model used · one-line note.
 
-- T0 · todo · Gil + coordinator ·
+- T0 · done · Gil + coordinator · R2 bucket tenk-data, data.10000hours.meme, CORS, 4 GitHub secrets
 - T1 · done · haiku · generator console app (import|sync|prices), Blazor removed, renamed; build+test green
 - T2 · done · sonnet · names, price ranks, re-import, image errors, IsActive + tests (28 pass)
 - T3 · done · sonnet · export command + RoundExporter, 32 tests pass, output verified (23 hours, 180 rounds each)
-- T4 · todo · sonnet ·
+- T4 · done · sonnet · rounds.yml; 2 live runs green, 23 hours + 2018 images published and checked, published hours never replaced
 - T5 · todo · opus ·
 - T6 · todo · sonnet ·
 - T7 · todo · haiku ·
