@@ -978,7 +978,12 @@ public sealed class QuestQuestionTests
         Assert.Equal(1, rest);
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Warning, entry.Level);
+
+        // An HTTP timeout is also an OperationCanceledException: a warning too. A cancelled run still stops.
+        await CatalogSyncJob.TrySyncQuestsAsync(
+            _ => throw new TaskCanceledException("timeout"), logger, TestContext.Current.CancellationToken);
+        Assert.Equal(2, logger.Entries.Count);
         await Assert.ThrowsAsync<OperationCanceledException>(() => CatalogSyncJob.TrySyncQuestsAsync(
-            _ => throw new OperationCanceledException(), logger, TestContext.Current.CancellationToken));
+            _ => throw new OperationCanceledException(), logger, new CancellationToken(canceled: true)));
     }
 }

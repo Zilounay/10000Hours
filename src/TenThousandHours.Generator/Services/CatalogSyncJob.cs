@@ -61,7 +61,7 @@ public sealed class CatalogSyncJob(
         {
             await sync(cancellationToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning(exception, "The quest feed could not be synchronized; the stored quests stay as they are.");
         }
