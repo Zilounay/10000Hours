@@ -75,10 +75,21 @@ internal static class AnswerPicker
         Func<T, T, bool>? fitsWith = null)
     {
         var answers = given.ToList();
-        return FillFrom(0, 0) ? answers.Skip(given.Count).ToArray() : null;
+        var givenKnown = given.Count(answer => item(answer).Tier == PopularityTier.Known);
+        var givenObscure = given.Count(answer => item(answer).Tier == PopularityTier.Obscure);
+
+        // Without enough known items (a catalog that was never judged has none) there is nothing to search.
+        var candidateTiers = places.Distinct().SelectMany(candidates => candidates).Select(candidate => item(candidate).Tier).ToArray();
+        if (givenKnown + candidateTiers.Count(tier => tier == PopularityTier.Known) < mix.MinKnown
+            || givenObscure + places.Count - candidateTiers.Count(tier => tier != PopularityTier.Obscure) > mix.MaxObscure)
+        {
+            return null;
+        }
+
+        return FillFrom(0, 0, givenKnown, givenObscure) ? answers.Skip(given.Count).ToArray() : null;
 
         // Tries every combination, so the mix is relaxed only when it is really impossible.
-        bool FillFrom(int place, int start)
+        bool FillFrom(int place, int start, int known, int obscure)
         {
             if (place == places.Count)
             {
@@ -90,7 +101,12 @@ internal static class AnswerPicker
             for (var index = start; index < candidates.Count; index++)
             {
                 var candidate = candidates[index];
-                if (!IsPossible(candidate, openAfter) || !answers.All(other => CanMeet(other, candidate)))
+                var tier = item(candidate).Tier;
+                var knownNow = known + (tier == PopularityTier.Known ? 1 : 0);
+                var obscureNow = obscure + (tier == PopularityTier.Obscure ? 1 : 0);
+                if (knownNow + openAfter < mix.MinKnown
+                    || obscureNow > mix.MaxObscure
+                    || !answers.All(other => CanMeet(other, candidate)))
                 {
                     continue;
                 }
@@ -98,7 +114,7 @@ internal static class AnswerPicker
                 answers.Add(candidate);
                 // The order of places with the same candidates does not matter: do not try a combination twice.
                 var sameCandidates = openAfter > 0 && ReferenceEquals(places[place + 1], candidates);
-                if (FillFrom(place + 1, sameCandidates ? index + 1 : 0))
+                if (FillFrom(place + 1, sameCandidates ? index + 1 : 0, knownNow, obscureNow))
                 {
                     return true;
                 }
@@ -107,19 +123,6 @@ internal static class AnswerPicker
             }
 
             return false;
-        }
-
-        bool IsPossible(T candidate, int openAfter)
-        {
-            var known = item(candidate).Tier == PopularityTier.Known ? 1 : 0;
-            var obscure = item(candidate).Tier == PopularityTier.Obscure ? 1 : 0;
-            foreach (var answer in answers)
-            {
-                known += item(answer).Tier == PopularityTier.Known ? 1 : 0;
-                obscure += item(answer).Tier == PopularityTier.Obscure ? 1 : 0;
-            }
-
-            return known + openAfter >= mix.MinKnown && obscure <= mix.MaxObscure;
         }
 
         bool CanMeet(T other, T candidate) =>

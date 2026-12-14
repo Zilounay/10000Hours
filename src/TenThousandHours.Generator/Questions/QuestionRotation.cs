@@ -82,7 +82,7 @@ internal sealed class QuestionRotation
         var attempts = Math.Min(kind.PoolSize, MaxAttemptsPerKind);
         for (var attempt = firstAttempt; attempt <= attempts; attempt++)
         {
-            var question = kind.Ask(step, attempt, kindIndex, kinds.Count, random);
+            var question = kind.Ask(kind.SubjectAt(step, attempt, kindIndex, kinds.Count), random);
             if (question is not null && accept(question))
             {
                 return question;

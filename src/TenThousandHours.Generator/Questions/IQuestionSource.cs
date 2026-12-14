@@ -70,9 +70,11 @@ public sealed class QuestionKind
         return new QuestionKind(name, walk, (index, random) => ask(subjects[index], random));
     }
 
-    /// <summary>The question of a turn; see <see cref="PoolWalk.SubjectAt"/> for the numbers.</summary>
-    internal GeneratedQuizQuestion? Ask(long step, int attempt, int kindIndex, int kindCount, Random random) =>
-        _ask(_walk.SubjectAt(step, attempt, kindIndex, kindCount), random);
+    /// <summary>Which subject a turn is about; see <see cref="PoolWalk.SubjectAt"/> for the numbers.</summary>
+    internal int SubjectAt(long step, int attempt, int kindIndex, int kindCount) =>
+        _walk.SubjectAt(step, attempt, kindIndex, kindCount);
+
+    internal GeneratedQuizQuestion? Ask(int subject, Random random) => _ask(subject, random);
 
     // FNV-1a with a final mix, so that neighbouring page ids end up far apart. string.GetHashCode differs per run.
     private static ulong Hash(string value)
