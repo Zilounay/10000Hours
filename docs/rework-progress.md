@@ -19,7 +19,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T15 · done · Gil · Azure completely stopped by Gil (2026-12-14, before T10; confirmed by Gil, not checked in the portal by the coordinator)
 - T16 · todo · coordinator · remove Azure leftovers (GitHub secrets deleted 2026-12-14; left: asuid DNS record, app registration, local branches)
 - T17 · done · sonnet · inventory tile for 4348 items, wiki icon 268, render 146, one (page 44985) has a dead tile link; FeedItemMatcher shared with the prices; 110 tests
-- T18 · todo · sonnet · remove keys and maps (after T12)
+- T18 · done · sonnet · 246 key pages + 10 by name + 20 maps excluded, also those already in the catalog; 206 tests
 - T19 · todo · haiku · question ID, red wrong answer, countdown label
 - T20 · todo · sonnet + Gil (token) · "Report issue" form → GitHub issue (after T19)
 - T21 · done · opus · weights in appsettings, one source per category in Questions/Sources, spread and no repeats, `stats` command, new `category` field in the hour file; 76 tests
