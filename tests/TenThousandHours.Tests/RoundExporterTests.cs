@@ -164,6 +164,36 @@ public sealed class RoundExporterTests : IAsyncLifetime
         Assert.Null(RoundExporter.ResolveRange(now, null, null, new DateTime(2026, 12, 16, 0, 0, 0, DateTimeKind.Utc)));
     }
 
+    [Fact]
+    public void Range_after_an_outage_starts_at_the_current_hour_not_at_coveredUntil()
+    {
+        var now = new DateTime(2026, 12, 14, 5, 30, 0, DateTimeKind.Utc);
+        var oldCovered = new DateTime(2026, 12, 12, 3, 0, 0, DateTimeKind.Utc);
+
+        Assert.Equal(
+            (new DateTime(2026, 12, 14, 5, 0, 0, DateTimeKind.Utc), new DateTime(2026, 12, 15, 5, 0, 0, DateTimeKind.Utc)),
+            RoundExporter.ResolveRange(now, null, null, oldCovered));
+        // An explicit --from is still honoured.
+        Assert.Equal(
+            (oldCovered, new DateTime(2026, 12, 15, 5, 0, 0, DateTimeKind.Utc)),
+            RoundExporter.ResolveRange(now, oldCovered, null, oldCovered));
+    }
+
+    [Fact]
+    public async Task Empty_catalog_fails_and_writes_nothing()
+    {
+        await using (var db = await _factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+        {
+            db.ItemStats.RemoveRange(db.ItemStats);
+            db.CatalogItems.RemoveRange(db.CatalogItems);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var outDir = Path.Combine(_root, "empty");
+        await Assert.ThrowsAsync<EmptyCatalogException>(() => ExportAsync("empty", null, null));
+        Assert.False(Directory.Exists(outDir) && Directory.GetFileSystemEntries(outDir).Length > 0);
+    }
+
     private sealed class TestFactory(string path) : IDbContextFactory<CatalogDbContext>
     {
         public CatalogDbContext CreateDbContext() =>

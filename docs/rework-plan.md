@@ -17,7 +17,7 @@ Hosting for this project moves to Cloudflare. Azure is not used for 10000 Hours:
 
 - **Round math is the contract.** `round = floor(unixSeconds / 20)`. Seconds 0–14 of a round are the question phase and seconds 15–19 are the reveal. One UTC hour = 180 rounds, aligned to the hour. The generator, the client and the Durable Object must all use this.
 - **A published hour file is immutable.** Never regenerate or overwrite an hour that is already published. Otherwise players on old and new files see different questions for the same round.
-- **Batches.** Each run generates the hours from `coveredUntilUtc` (taken from the manifest, or from the next full hour if there is no manifest) up to `now + 24h`. In steady state that is about 12 new hours per run, published 12 h ahead. A late or failed run therefore never leaves the site without questions.
+- **Batches.** Each run generates the hours from `coveredUntilUtc` (taken from the manifest, or from the next full hour if there is no manifest; if `coveredUntilUtc` is already in the past, from the hour running now, so an outage is never back-filled) up to `now + 24h`. In steady state that is about 12 new hours per run, published 12 h ahead. A late or failed run therefore never leaves the site without questions. `export` exits non-zero and writes nothing if more than 10% of the rounds of any hour have no question.
 - **The answer key is in the hour file (v1).** This is acceptable while there are no scores. When a leaderboard is added, the key moves into the Durable Object (future ticket T9).
 
 ### Question wording (decided by Gil, 2026-12-14)
@@ -91,7 +91,7 @@ T27 introduces these rules. Every ticket that adds or changes a question follows
 { "version": 1, "games": { "escape-from-tarkov": { "coveredUntilUtc": "2026-12-15T06:00:00Z" } }, "generatedAtUtc": "…" }
 ```
 
-Upload the manifest **last**, only after every hour file and image has uploaded.
+Upload order: images, then hour files, then the manifest **last**, only after every image and hour file has uploaded.
 
 **WebSocket protocol** (JSON text frames; every message has a `t` field so chat can be added later):
 
@@ -172,7 +172,7 @@ Bugs found in the code review:
   2. Run `sync`.
   3. Download the current manifest from `https://data.10000hours.meme/manifest.json` (a 404 is fine on the first run).
   4. Run `export --out out --manifest manifest.json`.
-  5. Upload to R2 through its S3 endpoint (`https://<account>.r2.cloudflarestorage.com`) with the aws CLI or rclone: first the new hour files with immutable Cache-Control (use `--size-only`/no-overwrite so existing hours are never replaced), then new or changed images (`max-age=86400`), and **last** `manifest.json` (`max-age=60`).
+  5. Upload to R2 through its S3 endpoint (`https://<account>.r2.cloudflarestorage.com`) with the aws CLI or rclone: first new or changed images (`max-age=86400`), then the new hour files with immutable Cache-Control (use `--size-only`/no-overwrite so existing hours are never replaced), and **last** `manifest.json` (`max-age=60`).
   6. Save the cache.
 - If the aws CLI rejects uploads with checksum errors, set `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` and `AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED`.
 - A failed run must fail the workflow (red), so GitHub emails Gil.

@@ -74,7 +74,12 @@ jobs:
             exit 0
           fi
 
-          # 1. Hour files. "--if-none-match *" makes R2 refuse to replace a published hour.
+          # 1. Images first, so a published hour never points at a missing image. Only new or changed ones (size differs, or newer than the uploaded copy).
+          if [[ -d out/images ]]; then
+            aws s3 sync out/images "s3://$BUCKET/images" --cache-control "public, max-age=86400" --no-progress
+          fi
+
+          # 2. Hour files, after the images. "--if-none-match *" makes R2 refuse to replace a published hour.
           for file in out/rounds/*/*.json; do
             key="${file#out/}"
             if error=$(aws s3api put-object --bucket "$BUCKET" --key "$key" --body "$file" \
@@ -89,11 +94,6 @@ jobs:
               exit 1
             fi
           done
-
-          # 2. Images: only new or changed ones (size differs, or newer than the uploaded copy).
-          if [[ -d out/images ]]; then
-            aws s3 sync out/images "s3://$BUCKET/images" --cache-control "public, max-age=86400" --no-progress
-          fi
 
           # 3. The manifest goes last, so it never points at files that are not there.
           aws s3api put-object --bucket "$BUCKET" --key manifest.json --body out/manifest.json \
