@@ -55,7 +55,7 @@ Items are grouped by the wiki's `type` stat, never by name, and only items of on
 | `armor` | Armor class (for vests and armored rigs: of the default plates), durability, ricochet chance of helmets |
 | `weapons` | Ergonomics, rate of fire (automatic guns only), effective range |
 | `caliber` | Caliber of weapons and magazines (see "Caliber questions") |
-| `slots` | Slots of chest rigs and armored chest rigs |
+| `slots` | Slots inside backpacks, chest rigs, armored chest rigs, cases and secure containers (see "Slot questions") |
 | `supplies` | Use time of food and meds, fuze time and contusion radius of grenades |
 | `weight`, `loot-xp` | Any item type |
 | `trader-buys` | What a trader pays you, one group per trader, asked only about the trader who pays most for the item (see "Best buyer") |
@@ -86,6 +86,10 @@ For each item the trader is the one with the highest offer **in roubles**, after
 - An item is left out when any of its offers is a foreign-currency offer without a rouble value: that is a row stored before this existed (the CI database starts there; `sync` runs before `export`, so the first sync fills it). No rate is guessed.
 - A trader gets a group only with at least 30 items (`TraderSource.MinBestBuyerPool`), and the comparison kind only with at least 30 items in types that have 4 different prices. Otherwise an equal share of the rounds would repeat the same few questions all day. In the real catalog Mechanic, Therapist, Jaeger and Ragman qualify; Peacekeeper is the best buyer of one or a few items and has no group (he stays in `trader-sells`).
 - A comparison shows four items with the same best trader and the same type.
+
+### Slot questions
+
+The value is the feed's `capacity_slots` when the item has one, else the wiki text, in its three formats: `4x5 grid (20 slots)` (also `5x6 (30 slots)`) and `35 slots 1x 5x5 grid ...` in the `slots` field, `Provides 64 inventory slots while only taking up 16` in the `effect` of cases (`SlotCapacity`). This is decided when asking. The groups (backpacks, with the wiki's "Bag" type; chest rigs; armored chest rigs; cases, the wiki's "Container" type; secure containers) are never mixed. A group needs at least 15 different items (`SlotsSource.MinGroupPool`) or it gets no turns of its own, so the equal rotation does not repeat the same few questions; the 9 secure containers get a quarter of the turns of the cases. Colour variants are one item (`ItemVariants.GetVariantKey`: the name without a trailing colour bracket; same key and same value is one item, and two variants never share a question). An item is skipped when its name or short name shows the number. Wrong answers are slot counts that other items of the group have.
 
 ### Code
 
@@ -144,3 +148,7 @@ The `Rounds` GitHub workflow runs `sync` and then `export` twice a day. `sync` q
 A change to a wiki template can affect rendered pages without changing the page's own revision; template dependency tracking is not currently implemented.
 
 The database and image directory are ignored by Git. The workflow keeps `App_Data` between runs in the GitHub Actions cache; if the cache is lost, the next `sync` runs the full import again. The schema is versioned with EF Core migrations, which every command applies at startup.
+
+### Feed values as stats
+
+`FeedStatTable` (`Services/FeedStats.cs`) lists the feed properties that are stored as stats: feed property, stat key, and the wiki item types that get it. `FeedStatSync` runs at the end of the price sync, in the same transaction. Its rows have the context key `feed:<stat key>`, so the wiki import (which only replaces rows with an empty context key) and the price sync (which only replaces its `trader:` rows) never delete them, and each sync replaces only its own. An item whose value is gone from the feed loses the stat. A rule that finds no value at all, or a failed or empty feed, changes nothing. To store another feed value, add a row to the table. Today: `properties.capacity` as `capacity_slots`, for backpacks, bags, chest rigs, armored chest rigs, containers and secure containers (a magazine's capacity is rounds, so it is not stored for those).

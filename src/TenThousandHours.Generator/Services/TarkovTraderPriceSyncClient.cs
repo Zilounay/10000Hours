@@ -121,6 +121,9 @@ public sealed class TarkovTraderPriceSyncClient(
             .ExecuteDeleteAsync(cancellationToken);
         dbContext.ItemStats.AddRange(pricesByItemAndOffer.Values);
         await dbContext.SaveChangesAsync(cancellationToken);
+        // The other feed values (slots inside a backpack, ...) are stored in the same transaction.
+        await FeedStatSync.ApplyAsync(
+            dbContext, feed, matcher, FeedStatTable.Rules, updatedAt, logger, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         questionGenerator.RefreshCatalog();

@@ -31,6 +31,24 @@ internal sealed record StatRule(string StatKey, string Name, IReadOnlyCollection
     /// <summary>The values are rounded to this many decimals.</summary>
     public int Decimals { get; init; } = 4;
 
+    /// <summary>
+    /// Where the value comes from when it is not simply the stored stat (the feed value that wins over the wiki).
+    /// Null means no value.
+    /// </summary>
+    public Func<QuizItem, double?>? ValueOf { get; init; }
+
+    /// <summary>Colour variants of an item (see <see cref="ItemVariants"/>) count as one item.</summary>
+    public bool MergeVariants { get; init; }
+
+    /// <summary>
+    /// A wrong answer of a value question must be a value that another item of the type has (a slot count that
+    /// exists), not a plausible number made up. A subject that cannot get three such neighbours is not asked.
+    /// </summary>
+    public bool OnlyExistingValues { get; init; }
+
+    /// <summary>The short name (and the one on the tile) may not show the value either, not only the name.</summary>
+    public bool CheckShortNames { get; init; }
+
     public string? ValueText { get; init; }
 
     public string? HighestText { get; init; }
@@ -100,15 +118,20 @@ internal static partial class StatQuestions
             (entry, random) =>
             {
                 var rule = entry.Rule;
-                var answers = QuestionAnswers
-                    .BuildNumberChoices(
-                        entry.Value,
-                        valuesByType[entry.Item.Type],
-                        rule.Min,
-                        rule.Max,
-                        rule.AnswerGap,
-                        rule.SmallestStep,
-                        random)
+                var choices = QuestionAnswers.BuildNumberChoices(
+                    entry.Value,
+                    valuesByType[entry.Item.Type],
+                    rule.Min,
+                    rule.Max,
+                    rule.AnswerGap,
+                    rule.SmallestStep,
+                    random);
+                if (rule.OnlyExistingValues && !choices.All(valuesByType[entry.Item.Type].Contains))
+                {
+                    return null;
+                }
+
+                var answers = choices
                     .Select(value => new AnswerOption(new QuizAnswerOption(rule.Format(value)), value == entry.Value))
                     .ToList();
                 return answers.Count != 4
@@ -132,8 +155,24 @@ internal static partial class StatQuestions
             entry => entry.Item.Key,
             (entry, random) =>
             {
-                var options = QuestionAnswers.PickComparison(
-                    entry, poolsByType[entry.Item.Type], option => option.Value, random);
+                var pool = entry.Rule.MergeVariants
+                    ? poolsByType[entry.Item.Type]
+                        .Where(other => other == entry
+                            || ItemVariants.GetVariantKey(other.Item.Name)
+                                != ItemVariants.GetVariantKey(entry.Item.Name))
+                        .ToArray()
+                    : poolsByType[entry.Item.Type];
+                IReadOnlyList<Entry>? options = null;
+                // Two variants among the three others: draw again (the random numbers move on).
+                for (var attempt = 0; attempt < 8 && options is null; attempt++)
+                {
+                    options = QuestionAnswers.PickComparison(entry, pool, option => option.Value, random);
+                    if (options is not null && entry.Rule.MergeVariants && HasSiblings(options))
+                    {
+                        options = null;
+                    }
+                }
+
                 if (options is null)
                 {
                     return null;
@@ -156,19 +195,46 @@ internal static partial class StatQuestions
     /// <summary>One pool per item type: what may be compared with each other.</summary>
     private static Entry[][] CreatePools(QuestionCatalog catalog, StatRule[] rules) =>
         rules
-            .SelectMany(rule => catalog.Items
-                .Where(item => rule.Types is null || rule.Types.Contains(item.Type))
-                .Where(item => item.Numbers.ContainsKey(rule.StatKey))
-                .Select(item => new Entry(
-                    item,
-                    rule,
-                    Math.Round(item.Numbers[rule.StatKey] * (rule.IsReduction ? -1 : 1), rule.Decimals)))
-                .Where(entry => entry.Value >= rule.Min
-                    && entry.Value <= rule.Max
-                    && !NameShowsValue(entry)))
+            .SelectMany(rule => CreateEntries(catalog, rule))
             .GroupBy(entry => entry.Item.Type)
             .Select(group => group.ToArray())
             .ToArray();
+
+    private static IEnumerable<Entry> CreateEntries(QuestionCatalog catalog, StatRule rule)
+    {
+        var entries = catalog.Items
+            .Where(item => rule.Types is null || rule.Types.Contains(item.Type))
+            .Select(item => (Item: item, Raw: rule.ValueOf is null
+                ? item.Numbers.TryGetValue(rule.StatKey, out var stored) ? stored : (double?)null
+                : rule.ValueOf(item)))
+            .Where(pair => pair.Raw is not null)
+            .Select(pair => new Entry(
+                pair.Item,
+                rule,
+                Math.Round(pair.Raw!.Value * (rule.IsReduction ? -1 : 1), rule.Decimals)))
+            .Where(entry => entry.Value >= rule.Min
+                && entry.Value <= rule.Max
+                && !NameShowsValue(entry, rule.CheckShortNames));
+        return rule.MergeVariants ? MergeVariants(entries) : entries;
+    }
+
+    /// <summary>
+    /// One entry per variant key, type and value: the same base name with the same value is one item. A variant
+    /// with another value (a plate carrier with other pouches) is an item of its own, but it is never offered in
+    /// the same question as its sibling: see <see cref="HasSiblings"/>. The one with a picture and the lowest page
+    /// id stands for the merged ones.
+    /// </summary>
+    private static IEnumerable<Entry> MergeVariants(IEnumerable<Entry> entries) =>
+        entries
+            .GroupBy(entry => (entry.Item.Type, Key: ItemVariants.GetVariantKey(entry.Item.Name), entry.Value))
+            .Select(group => group
+                .OrderByDescending(entry => entry.Item.HasImage)
+                .ThenBy(entry => entry.Item.PageId)
+                .First());
+
+    private static bool HasSiblings(IEnumerable<Entry> options) =>
+        options.Select(option => ItemVariants.GetVariantKey(option.Item.Name)).Distinct().Count()
+        < options.Count();
 
     private static int CountValues(Entry[] pool) => pool.Select(entry => entry.Value).Distinct().Count();
 
@@ -176,10 +242,14 @@ internal static partial class StatQuestions
         string.Format(CultureInfo.InvariantCulture, text, ItemTypes.GetNoun(entry.Item.Type));
 
     /// <summary>"AK-74 5.45x39 30-round magazine" gives away a capacity of 30. Calibers do not count.</summary>
-    private static bool NameShowsValue(Entry entry)
+    private static bool NameShowsValue(Entry entry, bool alsoShortNames)
     {
         var value = Math.Abs(entry.Value).ToString("0.####", CultureInfo.InvariantCulture);
-        return NumberInNameRegex().Matches(entry.Item.Name).Any(match => match.Value == value);
+        var names = alsoShortNames
+            ? new[] { entry.Item.Name, entry.Item.ShortName, entry.Item.FeedShortName }
+            : [entry.Item.Name];
+        return names.Any(name => name is not null
+            && NumberInNameRegex().Matches(name).Any(match => match.Value == value));
     }
 
     [GeneratedRegex(@"(?<![\d.,x×])\d+(?:\.\d+)?(?![\d.,x×]|mm)", RegexOptions.CultureInvariant)]
