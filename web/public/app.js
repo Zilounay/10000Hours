@@ -1,3 +1,5 @@
+import { setupReport } from "./report.js";
+
 // Game page. The browser runs the clock; questions come from static hour files and the
 // socket only carries votes and results (see "Data contracts" in docs/rework-plan.md).
 
@@ -425,6 +427,15 @@ document.addEventListener("visibilitychange", () => {
   attempt = 0;
   connect();
   tick();
+});
+
+setupReport({
+  // The round on screen when the dialog opens; a round lasts 20 seconds, so the dialog keeps this one.
+  round: () => Math.floor(serverNow() / ROUND_MS),
+  describe: (round) => {
+    const entry = hours.get(Math.floor((round * ROUND_MS) / HOUR_MS) * HOUR_MS)?.rounds?.get(round);
+    return entry?.question ? { itemName: typeof entry.itemName === "string" ? entry.itemName.trim() : "", question: entry.question } : null;
+  },
 });
 
 loadScore();

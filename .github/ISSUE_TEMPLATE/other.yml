@@ -1,0 +1,16 @@
+name: Other
+description: Anything else
+title: "[Other] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Your report is public. Do not write personal details in it.
+  - type: textarea
+    id: description
+    attributes:
+      label: Your message
+      description: What would you like to tell us?
+    validations:
+      required: true
