@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace TenThousandHours.Services;
 
 /// <summary>Why the importer did not take a page. Stored in <c>WikiSkippedPage.Reason</c>.</summary>
@@ -11,6 +13,19 @@ public static class SkipReasons
 
     /// <summary>A page in a quest category that has no quest infobox, "Objectives" or "Rewards" section.</summary>
     public const string NotQuestPage = "not-quest-page";
+
+    /// <summary>An item page for a key or keycard (T18): valid, but never used in questions.</summary>
+    public const string Key = "key";
+
+    /// <summary>An item page for a map (T18): valid, but never used in questions.</summary>
+    public const string Map = "map";
+
+    /// <summary>
+    /// Reasons that depend only on the title and the infobox template. They are judged again on the stored catalog
+    /// items at every sync, so a changed rule applies without downloading the pages (see
+    /// <see cref="PageSkipRules.EvaluateStoredItem"/>).
+    /// </summary>
+    public static bool IsLocal(string reason) => reason is Key or Map;
 }
 
 /// <summary>
@@ -22,9 +37,33 @@ public static class SkipReasons
 /// sync every record made under an older version is offered again, judged by the new rules and either renewed or
 /// removed. A skipped page that already has a catalog item is made inactive and stays inactive.
 /// </summary>
-public static class PageSkipRules
+public static partial class PageSkipRules
 {
-    public const int Version = 1;
+    public const int Version = 2;
+
+    /// <summary>The infobox template of key and keycard pages. Every page that uses it is a key.</summary>
+    public const string KeyTemplate = "Infobox key";
+
+    /// <summary>The infobox templates whose item pages are always skipped. Put new templates here.</summary>
+    public static readonly string[] ExcludedTemplates = [KeyTemplate];
+
+    // T25: the list of item types that are never used (quest items, notes, audio tapes, ...) goes here, next to the
+    // key and map rules, as one more list of templates or title words.
+
+    /// <summary>Pages named like a key or map that are something else. Compared with the whole title, case-insensitive.</summary>
+    public static readonly string[] NameExceptions =
+    [
+        "Key tool",
+        "Key case",
+        "Keycard holder case",
+        "RFID keycard encryption device"
+    ];
+
+    [GeneratedRegex(@"\b(keys?|keycards?)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex KeyWord();
+
+    [GeneratedRegex(@"\bmaps?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex MapWord();
 
     /// <summary>The reason to skip the page, or null when it is usable.</summary>
     public static string? Evaluate(string title, string entityKind, string wikitext, ParsedInfobox? infobox)
@@ -41,7 +80,37 @@ public static class PageSkipRules
 
         return infobox.TemplateName.Contains("quest", StringComparison.OrdinalIgnoreCase)
             ? SkipReasons.QuestInfobox
-            : null;
+            : EvaluateItemIdentity(title, infobox.TemplateName);
+    }
+
+    /// <summary>
+    /// Judges an item that is already in the catalog without its page: only the title is stored, plus whether the page
+    /// uses an excluded infobox (the sync asks the wiki which pages do, in one listing). Returns a reason for which
+    /// <see cref="SkipReasons.IsLocal"/> is true, or null.
+    /// </summary>
+    public static string? EvaluateStoredItem(string title, bool usesExcludedTemplate) =>
+        EvaluateItemIdentity(title, usesExcludedTemplate ? KeyTemplate : null);
+
+    /// <summary>The key and map rules, shared by the importer (which has the infobox) and the stored-item check.</summary>
+    private static string? EvaluateItemIdentity(string title, string? infoboxTemplate)
+    {
+        if (NameExceptions.Contains(title.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (infoboxTemplate is not null
+            && ExcludedTemplates.Contains(infoboxTemplate.Replace('_', ' ').Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            return SkipReasons.Key;
+        }
+
+        if (KeyWord().IsMatch(title))
+        {
+            return SkipReasons.Key;
+        }
+
+        return MapWord().IsMatch(title) ? SkipReasons.Map : null;
     }
 
     private static bool IsQuestPage(string wikitext, ParsedInfobox? infobox) =>

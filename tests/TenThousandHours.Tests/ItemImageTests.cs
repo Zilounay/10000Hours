@@ -32,6 +32,9 @@ internal sealed class FakeWeb : HttpMessageHandler, IHttpClientFactory
 
     /// <summary>When true, every request for page contents answers HTTP 500.</summary>
     public bool PageContentsFail { get; set; }
+
+    /// <summary>When true, every request for the pages using a template answers HTTP 500.</summary>
+    public bool TemplateListingFails { get; set; }
     public int PageContentRequests => Requests.Count(url => url.Contains("wiki.test/api.php", StringComparison.Ordinal) && url.Contains("prop=revisions", StringComparison.Ordinal));
     public List<string> Requests { get; } = [];
 
@@ -98,6 +101,11 @@ internal sealed class FakeWeb : HttpMessageHandler, IHttpClientFactory
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
             }
 
+            if (TemplateListingFails && url.Contains("list=embeddedin", StringComparison.Ordinal))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+            }
+
             return Task.FromResult(Json(WikiApi(request.RequestUri.Query)));
         }
 
@@ -126,6 +134,15 @@ internal sealed class FakeWeb : HttpMessageHandler, IHttpClientFactory
             }
 
             return JsonSerializer.Serialize(new { query = new { pages } });
+        }
+
+        if (parameters["list"] == "embeddedin")
+        {
+            var template = parameters["eititle"]!["Template:".Length..].ToLowerInvariant();
+            var users = _pages
+                .Where(page => page.Value.Text.Contains("{{" + template, StringComparison.OrdinalIgnoreCase))
+                .Select(page => new { pageid = long.Parse(page.Key), ns = 0, title = page.Value.Title });
+            return JsonSerializer.Serialize(new { query = new { embeddedin = users } });
         }
 
         if (parameters["list"] == "categorymembers")

@@ -97,6 +97,80 @@ public sealed class WikiCatalogApiClient(
         return members;
     }
 
+    /// <summary>
+    /// The IDs of the article pages that use a template (one cheap listing request per 500 pages, no page content). The
+    /// sync uses it to learn which stored items have a given infobox without downloading them again.
+    /// </summary>
+    public async Task<IReadOnlySet<long>> GetPageIdsUsingTemplateAsync(
+        string templateTitle,
+        CancellationToken cancellationToken)
+    {
+        var ids = new HashSet<long>();
+        string? embeddedContinue = null;
+        string? continueToken = null;
+        var seenTokens = new HashSet<string>(StringComparer.Ordinal);
+
+        do
+        {
+            var query = new Dictionary<string, string>
+            {
+                ["action"] = "query",
+                ["list"] = "embeddedin",
+                ["eititle"] = templateTitle.StartsWith("Template:", StringComparison.OrdinalIgnoreCase)
+                    ? templateTitle
+                    : $"Template:{templateTitle}",
+                ["einamespace"] = "0",
+                ["eilimit"] = "500",
+                ["format"] = "json"
+            };
+
+            if (embeddedContinue is not null)
+            {
+                query["eicontinue"] = embeddedContinue;
+                query["continue"] = continueToken ?? "-||";
+            }
+
+            using var document = await GetJsonAsync(query, cancellationToken);
+            ThrowOnApiError(document.RootElement);
+
+            if (document.RootElement.TryGetProperty("query", out var queryElement)
+                && queryElement.TryGetProperty("embeddedin", out var pageList))
+            {
+                foreach (var page in pageList.EnumerateArray())
+                {
+                    if (page.TryGetProperty("pageid", out var pageIdElement) && pageIdElement.TryGetInt64(out var pageId))
+                    {
+                        ids.Add(pageId);
+                    }
+                }
+            }
+
+            embeddedContinue = null;
+            continueToken = null;
+            if (document.RootElement.TryGetProperty("continue", out var continuation))
+            {
+                if (continuation.TryGetProperty("eicontinue", out var embeddedElement))
+                {
+                    embeddedContinue = embeddedElement.GetString();
+                }
+
+                if (continuation.TryGetProperty("continue", out var continueElement))
+                {
+                    continueToken = continueElement.GetString();
+                }
+            }
+
+            if (embeddedContinue is not null
+                && !seenTokens.Add($"{embeddedContinue}|{continueToken}"))
+            {
+                throw new JsonException($"The wiki repeated a continuation token for the users of {templateTitle}.");
+            }
+        }
+        while (embeddedContinue is not null);
+
+        return ids;
+    }
+
     public async Task<IReadOnlyList<WikiPageContent>> GetPageContentsAsync(
         IReadOnlyCollection<long> pageIds,
         CancellationToken cancellationToken)

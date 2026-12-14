@@ -54,6 +54,7 @@ public sealed class WikiCatalogImporter(
     {
         var discoveredPages = await DiscoverPagesAsync(cancellationToken);
         await PruneSkipRecordsAsync(discoveredPages.Keys, cancellationToken);
+        await RejudgeStoredPagesAsync(cancellationToken);
 
         Dictionary<long, PageTarget> offered;
         await using (var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken))
@@ -90,6 +91,104 @@ public sealed class WikiCatalogImporter(
 
         // After the import, so that the skip records are current: skipped items are not reactivated.
         await SyncActiveFlagsAsync(discoveredPages.Keys, cancellationToken);
+    }
+
+    // Applies the title and infobox-template rules (keys, maps) to what is already stored, so that a rule change reaches
+    // the catalog without downloading its pages again. A stored item the rules now exclude gets a skip record (it is
+    // deactivated and stays so); a record of such a rule that no longer applies is removed, and the item comes back at
+    // the end of the sync. Records are renewed to the current rule version so that the importer does not fetch them.
+    // The wiki's list of pages using an excluded infobox comes in one request; if it fails nothing is changed.
+    private async Task RejudgeStoredPagesAsync(CancellationToken cancellationToken)
+    {
+        var templatePages = new HashSet<long>();
+        foreach (var template in PageSkipRules.ExcludedTemplates)
+        {
+            templatePages.UnionWith(await apiClient.GetPageIdsUsingTemplateAsync(template, cancellationToken));
+        }
+
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var pages = await dbContext.WikiSourcePages
+            .Where(page => page.EntityKind != "quest")
+            .ToDictionaryAsync(page => page.PageId, cancellationToken);
+        var skips = await dbContext.WikiSkippedPages.ToDictionaryAsync(skip => skip.PageId, cancellationToken);
+        var items = await dbContext.CatalogItems
+            .Select(item => new { item.PageId, item.Name })
+            .ToDictionaryAsync(item => item.PageId, item => item.Name, cancellationToken);
+
+        int added = 0, renewed = 0, removed = 0;
+        foreach (var (pageId, page) in pages)
+        {
+            if (!items.ContainsKey(pageId))
+            {
+                continue;
+            }
+
+            var reason = PageSkipRules.EvaluateStoredItem(page.Title, templatePages.Contains(pageId));
+            if (!skips.TryGetValue(pageId, out var skip))
+            {
+                if (reason is null)
+                {
+                    continue;
+                }
+
+                dbContext.WikiSkippedPages.Add(new WikiSkippedPage
+                {
+                    PageId = pageId,
+                    Title = page.Title,
+                    RevisionId = page.ImportedRevisionId,
+                    Reason = reason,
+                    RuleVersion = PageSkipRules.Version,
+                    SkippedAtUtc = DateTimeOffset.UtcNow
+                });
+                page.PendingRevisionId = null;
+                page.PendingRevisionAtUtc = null;
+                added++;
+                logger.LogInformation("Excluded catalog item {PageId} \"{Title}\": {Reason}.", pageId, page.Title, reason);
+            }
+            else if (SkipReasons.IsLocal(skip.Reason))
+            {
+                if (reason is null)
+                {
+                    dbContext.WikiSkippedPages.Remove(skip);
+                    removed++;
+                    logger.LogInformation("Catalog item {PageId} \"{Title}\" is no longer excluded.", pageId, page.Title);
+                }
+                else if (skip.RuleVersion != PageSkipRules.Version || skip.Reason != reason || skip.Title != page.Title)
+                {
+                    skip.Reason = reason;
+                    skip.Title = page.Title;
+                    skip.RuleVersion = PageSkipRules.Version;
+                    renewed++;
+                }
+            }
+        }
+
+        // A record of a local rule whose page is not in the catalog: judge it by its stored title.
+        foreach (var skip in skips.Values.Where(skip => SkipReasons.IsLocal(skip.Reason) && !items.ContainsKey(skip.PageId)))
+        {
+            var reason = PageSkipRules.EvaluateStoredItem(skip.Title, templatePages.Contains(skip.PageId));
+            if (reason is null)
+            {
+                dbContext.WikiSkippedPages.Remove(skip);
+                removed++;
+            }
+            else if (skip.RuleVersion != PageSkipRules.Version || skip.Reason != reason)
+            {
+                skip.Reason = reason;
+                skip.RuleVersion = PageSkipRules.Version;
+                renewed++;
+            }
+        }
+
+        if (dbContext.ChangeTracker.HasChanges())
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            logger.LogInformation(
+                "Judged the stored catalog by the current rules: {Added} items newly excluded, {Renewed} records renewed, {Removed} records removed.",
+                added,
+                renewed,
+                removed);
+        }
     }
 
     // A page the wiki no longer lists (deleted, or moved out of every item category) is forgotten, so that it is
