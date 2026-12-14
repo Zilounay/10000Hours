@@ -8,7 +8,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: read # checkout
+  actions: write # gh workflow enable (keep-alive step); any permission not listed here is none
 
 concurrency:
   group: rounds
@@ -23,14 +24,14 @@ jobs:
         # appsettings.json, App_Data/, out/ and manifest.json are all resolved against this folder.
         working-directory: src/TenThousandHours.Generator
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
       - name: Restore catalog (SQLite DB and images)
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: src/TenThousandHours.Generator/App_Data
           key: catalog-${{ github.run_id }}
@@ -100,10 +101,24 @@ jobs:
             --content-type application/json --cache-control "public, max-age=60" >/dev/null
           echo "Uploaded manifest.json"
 
+      # Runs only when every step above succeeded (the default), so a failed publish never re-enables anything.
+      # continue-on-error: a failure here is shown as a warning and does not fail the run.
+      - name: Keep the schedule enabled
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh workflow enable rounds.yml; then
+            echo "Rounds schedule is enabled."
+          else
+            echo "::warning::Could not enable the Rounds workflow. If its schedule stopped, enable it on the Actions tab."
+          fi
+
       # Saved after a good sync even if the export or upload failed, so the next run does not import again.
       - name: Save catalog
         if: ${{ !cancelled() && steps.sync.outcome == 'success' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: src/TenThousandHours.Generator/App_Data
           key: catalog-${{ github.run_id }}
