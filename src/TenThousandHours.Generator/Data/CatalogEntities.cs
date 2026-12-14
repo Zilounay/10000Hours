@@ -111,3 +111,51 @@ public sealed class WikiSyncState
     public string Key { get; set; } = string.Empty;
     public DateTimeOffset? LastSuccessfulRunAtUtc { get; set; }
 }
+
+/// <summary>
+/// One quest of the Tarkov.dev <c>regular/tasks</c> feed (the quests that are in the game now), as the quest
+/// questions need it. The whole table is replaced by <c>TarkovQuestSyncClient</c> in one transaction; a failed
+/// download keeps what is stored. The wiki's <see cref="QuestRecord"/> rows are not used for questions: the wiki also
+/// lists old events and renamed quests that are not in the game.
+/// </summary>
+public sealed class FeedQuest
+{
+    /// <summary>The game's task ID.</summary>
+    public string TaskId { get; set; } = string.Empty;
+
+    /// <summary>The English name.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>The trader's English name, as the price sync spells it.</summary>
+    public string TraderName { get; set; } = string.Empty;
+
+    /// <summary>"Any", "USEC" or "BEAR".</summary>
+    public string? FactionName { get; set; }
+
+    /// <summary>The feed's <c>gameMode</c> ("regular" for a few quests); null for most.</summary>
+    public string? GameMode { get; set; }
+
+    /// <summary>The quest's own map (English name), or null.</summary>
+    public string? MapName { get; set; }
+
+    /// <summary>
+    /// JSON array of <c>{ "text", "type", "optional", "maps": [names] }</c>, in the game's order. Objectives
+    /// without an English text are left out.
+    /// </summary>
+    public string ObjectivesJson { get; set; } = "[]";
+
+    /// <summary>JSON array of <c>{ "taskId", "statuses": [...] }</c>: the quests that must be done or started first.</summary>
+    public string RequirementsJson { get; set; } = "[]";
+
+    /// <summary>JSON array of catalog page IDs: the items the quest gives when it is finished (no money).</summary>
+    public string RewardItemPageIdsJson { get; set; } = "[]";
+
+    /// <summary>
+    /// JSON array of catalog page IDs: every item that has anything to do with a reward of the quest (start,
+    /// finish, failure, unlocked offers), also in another form: the base weapon of a preset, the rounds in an ammo
+    /// box, the parts of a preset. A wrong answer may not be one of them.
+    /// </summary>
+    public string RelatedItemPageIdsJson { get; set; } = "[]";
+
+    public DateTimeOffset UpdatedAtUtc { get; set; }
+}

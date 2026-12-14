@@ -34,6 +34,7 @@ The importer retains each page's revision ID, source URL, and original statistic
 |---|---|
 | `dotnet run -- export --out <dir>` | Writes the hour files the game reads (format: "Data contracts" in [rework-plan.md](rework-plan.md)) and copies the images they use to `images/{pageId}.{ext}` |
 | `dotnet run -- sample [count] [--category <key>]` | Prints questions for checking, from the round running now |
+| `dotnet run -- quests` | Refreshes the quests from the feed only (`sync` and `import` do it too) |
 | `dotnet run -- stats <dir>` | Counts the questions per category in an exported folder |
 
 ### Which category is asked when
@@ -60,7 +61,7 @@ Items are grouped by the wiki's `type` stat, never by name, and only items of on
 | `weight`, `loot-xp` | Any item type |
 | `trader-buys` | What a trader pays you, one group per trader, asked only about the trader who pays most for the item (see "Best buyer") |
 | `trader-sells` | What a trader charges you, one group per trader |
-| `quests` | No source yet |
+| `quests` | Quests that are in the game now, in six kinds (see "Quest questions") |
 
 A type with fewer than 3 different values of a stat gives no value question, and with fewer than 4 no comparison. Never asked: the recoil of ammunition, accuracy, and items whose name shows the value ("30-round magazine" for a capacity of 30).
 
@@ -90,6 +91,23 @@ For each item the trader is the one with the highest offer **in roubles**, after
 ### Slot questions
 
 The value is the feed's `capacity_slots` when the item has one, else the wiki text, in its three formats: `4x5 grid (20 slots)` (also `5x6 (30 slots)`) and `35 slots 1x 5x5 grid ...` in the `slots` field, `Provides 64 inventory slots while only taking up 16` in the `effect` of cases (`SlotCapacity`). This is decided when asking. The groups (backpacks, with the wiki's "Bag" type; chest rigs; armored chest rigs; cases, the wiki's "Container" type; secure containers) are never mixed. A group needs at least 15 different items (`SlotsSource.MinGroupPool`) or it gets no turns of its own, so the equal rotation does not repeat the same few questions; the 9 secure containers get a quarter of the turns of the cases. Colour variants are one item (`ItemVariants.GetVariantKey`: the name without a trailing colour bracket; same key and same value is one item, and two variants never share a question). An item is skipped when its name or short name shows the number. Wrong answers are slot counts that other items of the group have.
+
+### Quest questions
+
+The source is Tarkov.dev's `regular/tasks` (with `tasks_en`, `maps_en` and `traders_en` for the English texts), never the wiki's quest pages: the wiki also lists old events and renamed quests. `TarkovQuestSyncClient` stores them in `FeedQuests` (one row per task; objectives, requirements and rewards as JSON) in one transaction, after the prices in `sync` and `import`, or alone with `dotnet run -- quests`. A failed or empty download is only a warning in a sync (the stored quests stay, prices and images still sync); the `quests` command fails. A reward is matched to the catalog with `FeedItemMatcher`; money (the feed's money category) is dropped, and everything that touches a reward in any form is stored as "related": start and failure items, unlocked offers, the parts of a preset (so its base weapon) and the rounds of an ammo box.
+
+Ref's quests (Arena) and the `[PVP ZONE]` quests are left out. Quests with one name are one quest (the BEAR and USEC versions). Six kinds, rotated equally (`Questions/Sources/QuestSource.cs`):
+
+| Kind | Text | Pool |
+|---|---|---|
+| trader | Which trader gives the quest "X"? | quests of one trader only, whose name shows no trader (the name as words, or a word that starts like one: "Therapy") |
+| objective-to-quest | Which quest has the objective "..."? | objectives that belong to one quest only |
+| quest-to-objective | What do you have to do in the quest "X"? | the same objectives; wrong ones are objectives of other quests, of the same type and about the same length |
+| map | On which map is the quest "X"? | quests whose objectives and own map are on exactly one map (Ground Zero 21+, Night Factory and the dark Lab count as their base map) |
+| unlock | Which quest do you unlock by finishing "X"? | quests that need nothing but X, finished |
+| reward | Which of these is a reward for the quest "X"? | items every version of the quest gives when finished |
+
+An objective is asked when it is not optional, has a type that says what to do (not "Hand over the items", loyalty levels, skills or "Complete the task"), has 14 to 90 characters, and (hand-overs and searches) names the item. Wrong answers: other traders; other maps (at least 3 quests have it as their one map); quests of the same trader when there are enough, with names of about the same length; items of the same type that are no reward of the quest in any form, no bracket variant of one, and preferably rewards of other quests. Nothing leaks: a quest name may not be in an answer, an objective, a reward name or a map name as whole words; a series (the name before " - ", also "Gunsmith" and "Gunsmith Master") never meets itself in the question and the answers, and the four answers are four different series. For "unlock", every quest that needs X in any way, and everything that needs or follows them, is kept out of the wrong answers. Quest names stay in the question; `itemName` is null.
 
 ### Code
 

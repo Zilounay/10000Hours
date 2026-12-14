@@ -20,6 +20,8 @@ internal sealed class TestCatalog : IDbContextFactory<CatalogDbContext>, IAsyncD
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"tth-catalog-{Guid.NewGuid():N}.db");
     private readonly List<CatalogItem> _items = [];
     private readonly List<ItemStat> _stats = [];
+    private readonly List<FeedQuest> _feedQuests = [];
+    private readonly List<QuestRecord> _wikiQuests = [];
     private long _nextPageId = 1;
 
     public static QuizQuestionGenerator CreateGenerator(
@@ -93,6 +95,21 @@ internal sealed class TestCatalog : IDbContextFactory<CatalogDbContext>, IAsyncD
         });
     }
 
+    /// <summary>A quest of the game's feed (T23), as the quest sync stores it.</summary>
+    public void AddFeedQuest(FeedQuest quest) => _feedQuests.Add(quest);
+
+    /// <summary>A quest page of the wiki. Questions never use it.</summary>
+    public void AddWikiQuest(string name)
+    {
+        var id = _nextPageId++;
+        _wikiQuests.Add(new QuestRecord
+        {
+            PageId = id,
+            SourcePage = new WikiSourcePage { PageId = id, Title = name, EntityKind = "quest" },
+            Name = name
+        });
+    }
+
     public async Task SaveAsync(CancellationToken cancellationToken)
     {
         await using var db = CreateDbContext();
@@ -103,6 +120,8 @@ internal sealed class TestCatalog : IDbContextFactory<CatalogDbContext>, IAsyncD
             .Select(key => new StatCategory { Key = key, DisplayName = key }));
         db.CatalogItems.AddRange(_items);
         db.ItemStats.AddRange(_stats);
+        db.FeedQuests.AddRange(_feedQuests);
+        db.QuestRecords.AddRange(_wikiQuests);
         await db.SaveChangesAsync(cancellationToken);
     }
 

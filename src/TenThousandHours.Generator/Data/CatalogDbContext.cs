@@ -10,6 +10,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     public DbSet<StatCategory> StatCategories => Set<StatCategory>();
     public DbSet<ItemStat> ItemStats => Set<ItemStat>();
     public DbSet<QuestRecord> QuestRecords => Set<QuestRecord>();
+    public DbSet<FeedQuest> FeedQuests => Set<FeedQuest>();
     public DbSet<WikiSyncState> WikiSyncStates => Set<WikiSyncState>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -93,6 +94,17 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
                 .WithOne()
                 .HasForeignKey<QuestRecord>(quest => quest.PageId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<FeedQuest>(entity =>
+        {
+            entity.HasKey(quest => quest.TaskId);
+            entity.Property(quest => quest.TaskId).HasMaxLength(60);
+            entity.Property(quest => quest.Name).HasMaxLength(300);
+            entity.Property(quest => quest.TraderName).HasMaxLength(100);
+            entity.Property(quest => quest.FactionName).HasMaxLength(20);
+            entity.Property(quest => quest.GameMode).HasMaxLength(40);
+            entity.Property(quest => quest.MapName).HasMaxLength(100);
         });
 
         modelBuilder.Entity<WikiSyncState>(entity =>
