@@ -22,7 +22,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T18 · todo · sonnet · remove keys and maps (after T12)
 - T19 · todo · haiku · question ID, red wrong answer, countdown label
 - T20 · todo · sonnet + Gil (token) · "Report issue" form → GitHub issue (after T19)
-- T21 · todo · opus · question categories with weights, part types, no ammo recoil
+- T21 · done · opus · weights in appsettings, one source per category in Questions/Sources, spread and no repeats, `stats` command, new `category` field in the hour file; 76 tests
 - T22 · todo · sonnet · slot questions for backpacks, rigs and cases (after T17, T21)
 - T23 · todo · sonnet · quest questions (after T21)
 - T24 · todo · sonnet · trader-buys questions use the best-paying trader (after T17, T21)

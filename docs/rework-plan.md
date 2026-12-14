@@ -389,7 +389,7 @@ From Gil's second round of feedback (2026-12-14). Measured on the 4,320 question
 
 **Cause:** there is no balance rule. The generator picks one (category, stat, context) group at random, and every trader × loyalty level × currency is its own group, so prices win by number.
 
-All eight tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change its output only for future hours; published hours stay as they are, so Gil sees a change up to 24 h after the first "Rounds" run that includes it.
+Since T21 each category has its own class in `Questions/Sources`, listed in `QuestionSources.All`; `docs/catalog-data.md` describes the structure. The tickets still share helper files: run them one at a time. Change its output only for future hours; published hours stay as they are, so Gil sees a change up to 24 h after the first "Rounds" run that includes it.
 
 ### T21 — Question categories with weights (model: Opus)
 
