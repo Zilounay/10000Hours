@@ -20,7 +20,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T16 · todo · coordinator · remove Azure leftovers (GitHub secrets deleted 2026-12-14; left: asuid DNS record, app registration, local branches)
 - T17 · done · sonnet · inventory tile for 4348 items, wiki icon 268, render 146, one (page 44985) has a dead tile link; FeedItemMatcher shared with the prices; 110 tests
 - T18 · done · sonnet · 246 key pages + 10 by name + 20 maps excluded, also those already in the catalog; 206 tests
-- T19 · todo · haiku · question ID, red wrong answer, countdown label
+- T19 · done · haiku · question ID with copy, red ✗ on a wrong choice, countdown label only at the reveal, `question <id>` command; 437 + 29 tests. A successful copy is checked live at the release
 - T20 · todo · sonnet + Gil (token) · "Report issue" form → GitHub issue (after T19)
 - T21 · done · opus · weights in appsettings, one source per category in Questions/Sources, spread and no repeats, `stats` command, new `category` field in the hour file; 76 tests
 - T22 · done · sonnet · capacity from the feed (FeedStatTable), wiki as fallback, variants merged; secure containers share the turns of the cases; 257 tests
