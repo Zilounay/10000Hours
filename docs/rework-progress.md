@@ -25,7 +25,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T21 · done · opus · weights in appsettings, one source per category in Questions/Sources, spread and no repeats, `stats` command, new `category` field in the hour file; 76 tests
 - T22 · todo · sonnet · slot questions for backpacks, rigs and cases (after T17, T21)
 - T23 · todo · sonnet · quest questions (after T21)
-- T24 · todo · sonnet · trader-buys questions use the best-paying trader (after T17, T21)
+- T24 · done · sonnet · best buyer in roubles (Mechanic, Jaeger, Ragman, Therapist; Peacekeeper pool too small), checked against the raw feed; 222 tests
 - T25 · todo · opus + Gil (tiers) · prefer well-known items (after T17, T18, T21)
 - T26 · todo · sonnet · meds, food and grenade questions (after T17, T21)
 - T27 · done · sonnet · wording rules, itemName above the picture, no level, no accuracy, bleed names; 43 + 29 tests, 24 h export clean (phone width checked with T19)
