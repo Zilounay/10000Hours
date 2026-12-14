@@ -20,6 +20,25 @@ internal static class ItemTypes
     /// <summary>Every type that has a number of slots inside it (what the feed calls <c>capacity</c>).</summary>
     public static readonly string[] SlotHolders = [Backpack, ChestRig, ArmoredChestRig, Container, SecureContainer];
 
+    // Meds, food and grenades (T26).
+    public const string Medkit = "Medkit";
+    public const string InjuryTreatment = "Injury treatment";
+    public const string Injector = "Injector";
+    public const string Food = "Food";
+    public const string Drink = "Drink";
+
+    /// <summary>Pills and balms: the painkillers.</summary>
+    public static readonly string[] Painkillers = ["Pills", "Balm"];
+
+    /// <summary>Everything that can cure something.</summary>
+    public static readonly string[] Meds = [Medkit, InjuryTreatment, .. Painkillers, Injector];
+
+    /// <summary>Food and drink: what gives energy and hydration.</summary>
+    public static readonly string[] Provisions = [Food, Drink];
+
+    public static readonly string[] Grenades =
+        ["Fragmentation grenade", "Impact fragmentation grenade", "Smoke grenade", "Stun grenade", "Gas grenade"];
+
     public const string Magazine = "Magazine";
     public const string Helmet = "Helmet";
 
@@ -84,12 +103,13 @@ internal static class ItemTypes
         ["Electronics"] = "electronic item",
         ["Extraction intel"] = "item",
         ["Flash hider/muzzle brake"] = "muzzle device",
-        ["Food"] = "food or drink",
+        ["Food"] = "food",
         ["Goggles"] = "eyewear item",
         ["Injury treatment"] = "medical item",
         ["Medical supply"] = "medical supply item",
         ["Other"] = "item",
-        ["Pills"] = "medication",
+        ["Pills"] = "painkiller",
+        ["Balm"] = "painkiller",
         ["Tarko figurine"] = "figurine",
         ["Vanity helmet mod"] = "helmet mod"
     };

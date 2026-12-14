@@ -76,6 +76,17 @@ internal sealed class TestCatalog : IDbContextFactory<CatalogDbContext>, IAsyncD
             OriginalValue = value.ToString(System.Globalization.CultureInfo.InvariantCulture)
         });
 
+    /// <summary>A list value stored from the feed (T26): <c>cures</c> or <c>stimEffects</c>, as JSON.</summary>
+    public void AddFeedJson(CatalogItem item, string key, string json) =>
+        _stats.Add(new ItemStat
+        {
+            Item = item,
+            StatCategoryKey = key,
+            TextValue = json,
+            ContextKey = "feed:" + key,
+            OriginalValue = json
+        });
+
     /// <param name="currency">The currency the trader pays or charges in.</param>
     /// <param name="roubles">The feed's priceRUB. Left out, the row looks like one stored before T24.</param>
     public void AddOffer(

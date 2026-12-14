@@ -7,8 +7,20 @@ using TenThousandHours.Questions;
 
 namespace TenThousandHours.Services;
 
+/// <summary>How a feed value is stored.</summary>
+public enum FeedValueKind
+{
+    /// <summary>A number, stored as the stat's numeric value.</summary>
+    Number,
+
+    /// <summary>
+    /// A list (<c>cures</c>, <c>stimEffects</c>), stored as its JSON text. An empty list is a value: it says "nothing".
+    /// </summary>
+    Json
+}
+
 /// <summary>One value of the Tarkov.dev items feed that is stored as a stat.</summary>
-/// <param name="FeedProperty">The path inside a feed item, with dots: <c>properties.capacity</c>. A number.</param>
+/// <param name="FeedProperty">The path inside a feed item, with dots: <c>properties.capacity</c>.</param>
 /// <param name="StatKey">The stat key in the catalog.</param>
 /// <param name="DisplayName">What the stat is called.</param>
 /// <param name="ItemTypes">
@@ -19,10 +31,22 @@ public sealed record FeedStatRule(
     string FeedProperty,
     string StatKey,
     string DisplayName,
-    IReadOnlyCollection<string> ItemTypes);
+    IReadOnlyCollection<string> ItemTypes)
+{
+    public FeedValueKind Kind { get; init; } = FeedValueKind.Number;
+
+    /// <summary>
+    /// A 0 is a real value (the energy of a bottle of water), not "not applicable" (the fragments of a smoke
+    /// grenade). Without it a 0 is left out, as it always was.
+    /// </summary>
+    public bool AllowZero { get; init; }
+
+    /// <summary>A negative number is a real value (a cost). Without it only numbers above 0 are stored.</summary>
+    public bool AllowNegative { get; init; }
+}
 
 /// <summary>
-/// The table of feed values that become stats. To store another one (T26 supplies), add a row. The rows are marked
+/// The table of feed values that become stats. To store another one, add a row. The rows are marked
 /// with a <see cref="FeedStatSync.ContextPrefix"/> context key, so a wiki import (which only replaces rows without a
 /// context key) and the price sync (which only replaces its "trader:" rows) leave them alone.
 /// </summary>
@@ -30,7 +54,30 @@ public static class FeedStatTable
 {
     public static readonly IReadOnlyList<FeedStatRule> Rules =
     [
-        new("properties.capacity", SlotCapacity.FeedStatKey, "slots inside", ItemTypes.SlotHolders)
+        new("properties.capacity", SlotCapacity.FeedStatKey, "slots inside", ItemTypes.SlotHolders),
+
+        // Meds, food and grenades (T26). Each was checked against the wiki text of a few items.
+        new("properties.hitpoints", SupplyStats.MedkitHp, "total HP", [ItemTypes.Medkit]),
+        new("properties.maxHealPerUse", SupplyStats.MedkitMaxHeal, "max heal per use", [ItemTypes.Medkit]),
+        new("properties.hpCostLightBleeding", SupplyStats.HpCostLightBleed, "HP cost for a light bleed", [ItemTypes.Medkit]),
+        new("properties.hpCostHeavyBleeding", SupplyStats.HpCostHeavyBleed, "HP cost for a heavy bleed", [ItemTypes.Medkit]),
+        new("properties.cures", SupplyStats.Cures, "what it cures", ItemTypes.Meds) { Kind = FeedValueKind.Json },
+        new("properties.uses", SupplyStats.Uses, "uses", [ItemTypes.InjuryTreatment, .. ItemTypes.Painkillers]),
+        // 0 and negative: the price of a painkiller is energy or water.
+        new("properties.energyImpact", SupplyStats.PainkillerEnergy, "energy change", ItemTypes.Painkillers)
+            { AllowZero = true, AllowNegative = true },
+        new("properties.hydrationImpact", SupplyStats.PainkillerHydration, "hydration change", ItemTypes.Painkillers)
+            { AllowZero = true, AllowNegative = true },
+        new("properties.stimEffects", SupplyStats.StimEffects, "effects", [ItemTypes.Injector])
+            { Kind = FeedValueKind.Json },
+        // A bottle of water gives no energy (0), a can of mayo costs water (negative).
+        new("properties.energy", SupplyStats.FoodEnergy, "energy", ItemTypes.Provisions)
+            { AllowZero = true, AllowNegative = true },
+        new("properties.hydration", SupplyStats.FoodHydration, "hydration", ItemTypes.Provisions)
+            { AllowZero = true, AllowNegative = true },
+        // Smoke and stun grenades have 0 fragments and no explosion radius: "not applicable", so left out.
+        new("properties.fragments", SupplyStats.Fragments, "fragments", ItemTypes.Grenades),
+        new("properties.maxExplosionDistance", SupplyStats.ExplosionRadius, "explosion radius", ItemTypes.Grenades)
     ];
 }
 
@@ -77,8 +124,16 @@ public static class FeedStatSync
             {
                 if (matcher.PageIdFor(feedItem.Id) is not { } pageId
                     || !types.TryGetValue(pageId, out var type)
-                    || !allowed.Contains(type)
-                    || !TryReadNumber(feedItem.Json, rule.FeedProperty, out var value))
+                    || !allowed.Contains(type))
+                {
+                    continue;
+                }
+
+                double value = 0;
+                string? json = null;
+                if (rule.Kind == FeedValueKind.Json
+                    ? !TryReadJson(feedItem.Json, rule.FeedProperty, out json)
+                    : !TryReadNumber(feedItem.Json, rule.FeedProperty, rule, out value))
                 {
                     continue;
                 }
@@ -87,7 +142,8 @@ public static class FeedStatSync
                 {
                     ItemPageId = pageId,
                     StatCategoryKey = rule.StatKey,
-                    NumericValue = value,
+                    NumericValue = json is null ? value : null,
+                    TextValue = json,
                     ContextKey = ContextKeyFor(rule),
                     ContextJson = JsonSerializer.Serialize(new
                     {
@@ -96,7 +152,7 @@ public static class FeedStatSync
                         feedItemId = feedItem.Id,
                         updatedAtUtc = updatedAt
                     }),
-                    OriginalValue = value.ToString("0.####", CultureInfo.InvariantCulture)
+                    OriginalValue = json ?? value.ToString("0.####", CultureInfo.InvariantCulture)
                 });
             }
 
@@ -116,9 +172,9 @@ public static class FeedStatSync
             }
 
             category.DisplayName = rule.DisplayName;
-            category.ValueKind = "number";
+            category.ValueKind = rule.Kind == FeedValueKind.Json ? "json" : "number";
             category.CanonicalUnit = null;
-            category.ComparisonMode = "numeric";
+            category.ComparisonMode = rule.Kind == FeedValueKind.Json ? "none" : "numeric";
 
             var contextKey = ContextKeyFor(rule);
             await dbContext.SaveChangesAsync(cancellationToken);
@@ -135,21 +191,40 @@ public static class FeedStatSync
         return written;
     }
 
-    private static bool TryReadNumber(JsonElement json, string path, out double value)
+    private static bool TryFind(JsonElement json, string path, out JsonElement found)
     {
-        value = 0;
-        var current = json;
+        found = json;
         foreach (var part in path.Split('.'))
         {
-            if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(part, out current))
+            if (found.ValueKind != JsonValueKind.Object || !found.TryGetProperty(part, out found))
             {
                 return false;
             }
         }
 
-        return current.ValueKind == JsonValueKind.Number
+        return true;
+    }
+
+    private static bool TryReadNumber(JsonElement json, string path, FeedStatRule rule, out double value)
+    {
+        value = 0;
+        return TryFind(json, path, out var current)
+            && current.ValueKind == JsonValueKind.Number
             && current.TryGetDouble(out value)
             && double.IsFinite(value)
-            && value > 0;
+            && (value > 0 || (value == 0 && rule.AllowZero) || (value < 0 && rule.AllowNegative));
+    }
+
+    /// <summary>A list is a value even when it is empty. A missing or null property is not.</summary>
+    private static bool TryReadJson(JsonElement json, string path, out string? text)
+    {
+        text = null;
+        if (!TryFind(json, path, out var current) || current.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
+        text = current.GetRawText();
+        return true;
     }
 }

@@ -26,6 +26,8 @@ public sealed class WikiCatalogImporter(
         new("Medical supplies", "medical", 10),
         new("Medical treatment", "medical", 10),
         new("Food", "food", 10),
+        // The drinks are a category of their own, next to Food (T26: "this drink", hydration questions).
+        new("Drinks", "food", 10),
         new("Armor vests", "armor", 10),
         new("Armor plates", "armor", 10),
         new("Headwear", "gear", 10),

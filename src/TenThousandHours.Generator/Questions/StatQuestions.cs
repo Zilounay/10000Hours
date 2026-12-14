@@ -49,6 +49,27 @@ internal sealed record StatRule(string StatKey, string Name, IReadOnlyCollection
     /// <summary>The short name (and the one on the tile) may not show the value either, not only the name.</summary>
     public bool CheckShortNames { get; init; }
 
+    /// <summary>Items that may not be asked about or offered, whatever their value (a name that shows the answer).</summary>
+    public Func<QuizItem, bool>? Include { get; init; }
+
+    /// <summary>
+    /// What may be compared with each other and what the wrong answers come from. Default: the item's type.
+    /// A rule can pool several types ("painkiller": pills and balms) or use a smaller group.
+    /// </summary>
+    public Func<QuizItem, string>? PoolOf { get; init; }
+
+    /// <summary>How the question of one item names it ("bandage", "splint"). Default: the noun of its type.</summary>
+    public Func<QuizItem, string>? NounOf { get; init; }
+
+    /// <summary>How a comparison names the items it compares, when the pool is not of one type.</summary>
+    public string? ComparisonNoun { get; init; }
+
+    /// <summary>The name above the picture, when the plain one gives the answer away or reads badly.</summary>
+    public Func<QuizItem, string>? DisplayNameOf { get; init; }
+
+    /// <summary>Positive values are written with a plus: "+5", "-19", "0" (a change, not an amount).</summary>
+    public bool Signed { get; init; }
+
     public string? ValueText { get; init; }
 
     public string? HighestText { get; init; }
@@ -56,7 +77,8 @@ internal sealed record StatRule(string StatKey, string Name, IReadOnlyCollection
     public string? LowestText { get; init; }
 
     public string Format(double value) =>
-        value.ToString("0.####", CultureInfo.InvariantCulture)
+        (Signed && value > 0 ? "+" : string.Empty)
+        + value.ToString("0.####", CultureInfo.InvariantCulture)
         + (Unit is "" or "%" ? Unit : " " + Unit);
 
     public string FormatDetail(double value) =>
@@ -73,7 +95,11 @@ internal static partial class StatQuestions
     private const int MinValuesToAsk = 3;
     private const int MinValuesToCompare = 4;
 
-    private sealed record Entry(QuizItem Item, StatRule Rule, double Value);
+    private sealed record Entry(QuizItem Item, StatRule Rule, double Value)
+    {
+        /// <summary>What this entry is compared with.</summary>
+        public string PoolKey => Rule.PoolOf?.Invoke(Item) ?? Item.Type;
+    }
 
     /// <summary>
     /// One group of kinds. Each topic is one thing to ask about; give it several rules when it has another name or
@@ -109,7 +135,7 @@ internal static partial class StatQuestions
     {
         var usable = pools.Where(pool => CountValues(pool) >= MinValuesToAsk).ToArray();
         var valuesByType = usable.ToDictionary(
-            pool => pool[0].Item.Type,
+            pool => pool[0].PoolKey,
             pool => pool.Select(entry => entry.Value).Distinct().ToArray());
         return QuestionKind.Create(
             $"{name}: value",
@@ -120,13 +146,14 @@ internal static partial class StatQuestions
                 var rule = entry.Rule;
                 var choices = QuestionAnswers.BuildNumberChoices(
                     entry.Value,
-                    valuesByType[entry.Item.Type],
+                    valuesByType[entry.PoolKey],
                     rule.Min,
                     rule.Max,
                     rule.AnswerGap,
                     rule.SmallestStep,
-                    random);
-                if (rule.OnlyExistingValues && !choices.All(valuesByType[entry.Item.Type].Contains))
+                    random,
+                    rule.OnlyExistingValues);
+                if (rule.OnlyExistingValues && !choices.All(valuesByType[entry.PoolKey].Contains))
                 {
                     return null;
                 }
@@ -137,9 +164,10 @@ internal static partial class StatQuestions
                 return answers.Count != 4
                     ? null
                     : QuestionAnswers.AboutItem(
-                        GetText(rule.ValueText ?? $"What is the {rule.Name} of this {{0}}?", entry),
+                        GetText(rule.ValueText ?? $"What is the {rule.Name} of this {{0}}?", entry, false),
                         entry.Item,
-                        ItemNames.GetDisplayName(entry.Item.Name, entry.Item.ShortName, null),
+                        rule.DisplayNameOf?.Invoke(entry.Item)
+                            ?? ItemNames.GetDisplayName(entry.Item.Name, entry.Item.ShortName, null),
                         answers,
                         random);
             });
@@ -148,7 +176,7 @@ internal static partial class StatQuestions
     private static QuestionKind CreateComparisonKind(string name, Entry[][] pools)
     {
         var usable = pools.Where(pool => CountValues(pool) >= MinValuesToCompare).ToArray();
-        var poolsByType = usable.ToDictionary(pool => pool[0].Item.Type);
+        var poolsByType = usable.ToDictionary(pool => pool[0].PoolKey);
         return QuestionKind.Create(
             $"{name}: compare",
             usable.SelectMany(pool => pool),
@@ -156,12 +184,12 @@ internal static partial class StatQuestions
             (entry, random) =>
             {
                 var pool = entry.Rule.MergeVariants
-                    ? poolsByType[entry.Item.Type]
+                    ? poolsByType[entry.PoolKey]
                         .Where(other => other == entry
                             || ItemVariants.GetVariantKey(other.Item.Name)
                                 != ItemVariants.GetVariantKey(entry.Item.Name))
                         .ToArray()
-                    : poolsByType[entry.Item.Type];
+                    : poolsByType[entry.PoolKey];
                 IReadOnlyList<Entry>? options = null;
                 // Two variants among the three others: draw again (the random numbers move on).
                 for (var attempt = 0; attempt < 8 && options is null; attempt++)
@@ -182,8 +210,8 @@ internal static partial class StatQuestions
                 var askHighest = random.Next(2) == 0;
                 return QuestionAnswers.BetweenItems(
                     askHighest
-                        ? GetText(rule.HighestText ?? $"Which {{0}} has the highest {rule.Name}?", entry)
-                        : GetText(rule.LowestText ?? $"Which {{0}} has the lowest {rule.Name}?", entry),
+                        ? GetText(rule.HighestText ?? $"Which {{0}} has the highest {rule.Name}?", entry, true)
+                        : GetText(rule.LowestText ?? $"Which {{0}} has the lowest {rule.Name}?", entry, true),
                     options,
                     askHighest ? options.MaxBy(option => option.Value)! : options.MinBy(option => option.Value)!,
                     option => option.Item,
@@ -196,14 +224,14 @@ internal static partial class StatQuestions
     private static Entry[][] CreatePools(QuestionCatalog catalog, StatRule[] rules) =>
         rules
             .SelectMany(rule => CreateEntries(catalog, rule))
-            .GroupBy(entry => entry.Item.Type)
+            .GroupBy(entry => entry.PoolKey)
             .Select(group => group.ToArray())
             .ToArray();
 
     private static IEnumerable<Entry> CreateEntries(QuestionCatalog catalog, StatRule rule)
     {
         var entries = catalog.Items
-            .Where(item => rule.Types is null || rule.Types.Contains(item.Type))
+            .Where(item => (rule.Types is null || rule.Types.Contains(item.Type)) && (rule.Include?.Invoke(item) ?? true))
             .Select(item => (Item: item, Raw: rule.ValueOf is null
                 ? item.Numbers.TryGetValue(rule.StatKey, out var stored) ? stored : (double?)null
                 : rule.ValueOf(item)))
@@ -238,8 +266,13 @@ internal static partial class StatQuestions
 
     private static int CountValues(Entry[] pool) => pool.Select(entry => entry.Value).Distinct().Count();
 
-    private static string GetText(string text, Entry entry) =>
-        string.Format(CultureInfo.InvariantCulture, text, ItemTypes.GetNoun(entry.Item.Type));
+    private static string GetText(string text, Entry entry, bool comparison) =>
+        string.Format(
+            CultureInfo.InvariantCulture,
+            text,
+            comparison
+                ? entry.Rule.ComparisonNoun ?? ItemTypes.GetNoun(entry.Item.Type)
+                : entry.Rule.NounOf?.Invoke(entry.Item) ?? ItemTypes.GetNoun(entry.Item.Type));
 
     /// <summary>"AK-74 5.45x39 30-round magazine" gives away a capacity of 30. Calibers do not count.</summary>
     private static bool NameShowsValue(Entry entry, bool alsoShortNames)

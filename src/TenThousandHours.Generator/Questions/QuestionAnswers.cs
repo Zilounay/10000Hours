@@ -117,6 +117,10 @@ internal static class QuestionAnswers
     /// <param name="relativeGap">How far apart the answers are at least, as a share of the value.</param>
     /// <param name="smallestStep">The same as a number, for stats that only come in such steps; 0 for none.</param>
     /// <param name="random">The random numbers of this round.</param>
+    /// <param name="onlyExisting">
+    /// Only values of the pool, never a made-up step. A subject at the edge of the pool then gets all its neighbours
+    /// from the side that has them, and fewer than four values come back when the pool has too few.
+    /// </param>
     public static List<double> BuildNumberChoices(
         double value,
         IReadOnlyCollection<double> poolValues,
@@ -124,18 +128,21 @@ internal static class QuestionAnswers
         double max,
         double relativeGap,
         double smallestStep,
-        Random random)
+        Random random,
+        bool onlyExisting = false)
     {
         var isRound = IsRoundInteger(value);
         var isWhole = IsWholeNumber(value);
         var gap = Math.Max(isWhole ? Math.Max(1, smallestStep) : smallestStep, Math.Abs(value) * relativeGap);
         var step = isRound ? GetRoundStep(value) : Math.Max(GetPlausibleStep(value), RoundToOneDigit(gap));
-        var reach = Math.Max(step * 4, Math.Abs(value) * 0.6);
+        // Values that exist are the answer's neighbours however far they are: a pool of five values has no others.
+        var reach = onlyExisting ? double.PositiveInfinity : Math.Max(step * 4, Math.Abs(value) * 0.6);
         var candidates = poolValues
             .Where(candidate => candidate != value
                 && Math.Abs(candidate - value) <= reach
                 && IsWholeNumber(candidate) == isWhole
-                && (!isRound || IsRoundInteger(candidate)))
+                // Real values are all there is: a round answer among them is no tell.
+                && (onlyExisting || !isRound || IsRoundInteger(candidate)))
             .Distinct()
             .OrderBy(candidate => Math.Abs(candidate - value))
             .ToArray();
@@ -156,7 +163,7 @@ internal static class QuestionAnswers
                 }
             }
 
-            while (side.Count < count)
+            while (!onlyExisting && side.Count < count)
             {
                 last = Math.Round(last + step * direction, 4, MidpointRounding.AwayFromZero);
                 if (last < min || last > max)
@@ -175,6 +182,11 @@ internal static class QuestionAnswers
         if (lower.Count + upper.Count < 3)
         {
             lower = Side(-1, 3 - upper.Count);
+        }
+
+        if (onlyExisting && lower.Count + upper.Count < 3)
+        {
+            upper = Side(1, 3 - lower.Count);
         }
 
         return lower.Append(value).Concat(upper).ToList();
