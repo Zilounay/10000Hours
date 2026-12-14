@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type GameRoom, MAX_MESSAGES_PER_ROUND, revealTimeMs, roundAt, ROUND_MS, type SocketState } from "../src/game-room";
+import { GameRoom, MAX_MESSAGES_PER_ROUND, PING, PONG, revealTimeMs, roundAt, ROUND_MS, type SocketState } from "../src/game-room";
 
 type Stub = DurableObjectStub<GameRoom>;
 type Msg = Record<string, unknown>;
@@ -35,8 +35,8 @@ function setClock(stub: Stub, ms: number): Promise<void> {
   });
 }
 
-async function connect(stub: Stub): Promise<{ ws: WebSocket; messages: Msg[] }> {
-  const res = await stub.fetch("http://room/ws", { headers: { Upgrade: "websocket" } });
+async function connect(stub: Stub, id = ""): Promise<{ ws: WebSocket; messages: Msg[] }> {
+  const res = await stub.fetch(`http://room/ws?id=${id}`, { headers: { Upgrade: "websocket" } });
   expect(res.status).toBe(101);
   const ws = res.webSocket!;
   const messages: Msg[] = [];
@@ -125,7 +125,7 @@ describe("GameRoom", () => {
     // Next round the socket may vote again.
     await setClock(room, START + ROUND_MS + 1_000);
     await deliver(room, 0, vote(R + 1, 2));
-    expect(await socketStates(room)).toEqual([{ r: R + 1, c: 2, n: 1 }]);
+    expect(await socketStates(room)).toEqual([{ r: R + 1, c: 2, n: 1, p: 1 }]);
   });
 
   it("broadcasts results counts to every socket at reveal and schedules the next reveal", async () => {
@@ -179,6 +179,201 @@ describe("GameRoom", () => {
 
     await reveal(room, R);
     expect(await getAlarm(room)).toBeNull();
+  });
+});
+
+describe("GameRoom ping", () => {
+  const pongs = (messages: Msg[]) => messages.filter((m) => m.t === "pong").length;
+
+  it("is answered without waking a hibernated room and does not count as a frame", async () => {
+    const room = newRoom();
+    await setClock(room, START + 1_000);
+    const { ws, messages } = await connect(room);
+    await deliver(room, 0, vote(R, 2));
+    await evictDurableObject(room);
+
+    const frames = vi.spyOn(GameRoom.prototype, "webSocketMessage");
+    // The room's constructor makes this pair, so a call shows that the room woke up.
+    const started = vi.spyOn(globalThis as unknown as Record<"WebSocketRequestResponsePair", () => void>, "WebSocketRequestResponsePair");
+    for (let i = 1; i <= MAX_MESSAGES_PER_ROUND + 5; i++) ws.send(PING);
+    await vi.waitFor(() => expect(pongs(messages)).toBe(MAX_MESSAGES_PER_ROUND + 5));
+    expect(frames).not.toHaveBeenCalled();
+    expect(started).not.toHaveBeenCalled();
+
+    expect(await socketStates(room)).toEqual([{ r: R, c: 2, n: 1 }]); // this wakes it
+    expect(started).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+  });
+
+  it("must match exactly: anything else is an ordinary frame", async () => {
+    const room = newRoom();
+    await setClock(room, START + 1_000);
+    const { ws, messages } = await connect(room);
+    ws.send('{"t": "ping"}');
+    await vi.waitFor(async () => expect(await socketStates(room)).toEqual([{ r: R, c: -1, n: 1 }]));
+    expect(pongs(messages)).toBe(0);
+  });
+
+  it("works on a socket that was connected before the deploy", async () => {
+    const room = newRoom();
+    await setClock(room, START + 1_000);
+    const { ws, messages } = await connect(room);
+    // What the old version leaves behind: no auto-response, and a hibernated room with an attached socket.
+    await runInDurableObject(room, (_room: GameRoom, state) => state.setWebSocketAutoResponse());
+    const frames = vi.spyOn(GameRoom.prototype, "webSocketMessage");
+    await evictDurableObject(room);
+
+    ws.send(PING); // wakes the new version, which answers itself
+    await vi.waitFor(() => expect(pongs(messages)).toBe(1));
+    expect(frames).toHaveBeenCalledTimes(1);
+    ws.send(PING); // from now on the runtime answers
+    await vi.waitFor(() => expect(pongs(messages)).toBe(2));
+    expect(frames).toHaveBeenCalledTimes(1);
+    expect(await socketStates(room)).toEqual([null]);
+    vi.restoreAllMocks();
+  });
+});
+
+describe("GameRoom alarm", () => {
+  const results = (messages: Msg[]) => messages.filter((m) => m.t === "results");
+  const fire = async (stub: Stub, ms: number) => {
+    await setClock(stub, ms);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+  };
+  /** Waits for a pong, so every message sent before it has arrived. */
+  const settled = async (c: { ws: WebSocket; messages: Msg[] }) => {
+    const before = c.messages.filter((m) => m.t === "pong").length;
+    c.ws.send(PING);
+    await vi.waitFor(() => expect(c.messages.filter((m) => m.t === "pong").length).toBe(before + 1));
+  };
+
+  it("fired after the next round has started still counts the votes of its own round, also after hibernation", async () => {
+    const room = newRoom();
+    await setClock(room, START + 1_000);
+    const a = await connect(room);
+    await connect(room);
+    await deliver(room, 0, vote(R, 2));
+    await deliver(room, 1, vote(R, 3));
+    await setClock(room, START + ROUND_MS + 2_000);
+    await deliver(room, 0, vote(R + 1, 0));
+    await evictDurableObject(room);
+
+    // 19.2 s late: closer to the next reveal than to its own.
+    await fire(room, START + ROUND_MS + 14_200);
+    await settled(a);
+    expect(results(a.messages)).toEqual([{ t: "results", r: R, counts: [0, 0, 1, 1], players: 2 }]);
+    expect(await getAlarm(room)).toBe(revealTimeMs(R + 1));
+
+    await fire(room, revealTimeMs(R + 1));
+    await settled(a);
+    expect(results(a.messages).slice(1)).toEqual([{ t: "results", r: R + 1, counts: [1, 0, 0, 0], players: 2 }]);
+  });
+
+  it("late by more than a round sends only the latest round, with all its votes", async () => {
+    const room = newRoom();
+    await setClock(room, START + 1_000);
+    const a = await connect(room);
+    for (const [round, choice] of [[R, 0], [R + 1, 1], [R + 2, 2]]) {
+      await setClock(room, round * ROUND_MS + 1_000);
+      await deliver(room, 0, vote(round, choice));
+    }
+    await fire(room, START + 2 * ROUND_MS + 3_000);
+    await settled(a);
+    expect(results(a.messages)).toEqual([{ t: "results", r: R + 1, counts: [0, 1, 0, 0], players: 1 }]);
+    expect(await getAlarm(room)).toBe(revealTimeMs(R + 2));
+  });
+
+  it("fired slightly early sends its round once and goes on with the next", async () => {
+    const room = newRoom();
+    await setClock(room, START + 1_000);
+    const a = await connect(room);
+    await deliver(room, 0, vote(R, 1));
+    await fire(room, revealTimeMs(R) - 800);
+    expect(await getAlarm(room)).toBe(revealTimeMs(R + 1));
+    // The same alarm again: nothing new is due.
+    await fire(room, revealTimeMs(R) + 5);
+    await settled(a);
+    expect(results(a.messages)).toEqual([{ t: "results", r: R, counts: [0, 1, 0, 0], players: 1 }]);
+    expect(await getAlarm(room)).toBe(revealTimeMs(R + 1));
+  });
+
+  it("sends nothing when the next alarm cannot be stored, so the repeated run is the only one", async () => {
+    const room = newRoom();
+    await setClock(room, START + 1_000);
+    const a = await connect(room);
+    await setClock(room, revealTimeMs(R));
+    await runInDurableObject(room, async (instance: GameRoom, state) => {
+      vi.spyOn(state.storage, "setAlarm").mockRejectedValueOnce(new Error("storage down"));
+      await expect(instance.alarm()).rejects.toThrow("storage down");
+      await state.storage.put("due", R); // the failed write is rolled back with the alarm
+    });
+    await settled(a);
+    expect(results(a.messages)).toEqual([]);
+    await fire(room, revealTimeMs(R) + 2_000);
+    await settled(a);
+    expect(results(a.messages)).toHaveLength(1);
+  });
+
+  it("carries on with an alarm and attachments from before the deploy", async () => {
+    const room = newRoom();
+    await setClock(room, START + 1_000);
+    const a = await connect(room);
+    await connect(room);
+    await runInDurableObject(room, async (_room: GameRoom, state) => {
+      await state.storage.delete("due");
+      for (const ws of state.getWebSockets()) ws.serializeAttachment({ r: R, c: 3, n: 2 });
+    });
+    await setClock(room, START + ROUND_MS + 1_000);
+    await deliver(room, 0, vote(R + 1, 0));
+    await fire(room, START + ROUND_MS + 2_000);
+    await settled(a);
+    expect(results(a.messages)).toEqual([{ t: "results", r: R, counts: [0, 0, 0, 2], players: 2 }]);
+    expect(await getAlarm(room)).toBe(revealTimeMs(R + 1));
+  });
+});
+
+describe("GameRoom reconnect", () => {
+  const ID = "0123456789abcdef0123456789abcdef";
+
+  it("replaces the connection of the same page: one player, one vote", async () => {
+    const room = newRoom();
+    await setClock(room, START + 1_000);
+    // The peer of the first socket never answers the close, like a dead connection.
+    const lost = await room.fetch(`http://room/ws?id=${ID}`, { headers: { Upgrade: "websocket" } });
+    lost.webSocket!.accept({ allowHalfOpen: true });
+    const other = await connect(room);
+    await deliver(room, 0, vote(R, 1));
+    await deliver(room, 1, vote(R, 1));
+
+    const back = await connect(room, ID);
+    await vi.waitFor(() => expect(back.messages[0]).toMatchObject({ t: "hello", players: 2 }));
+    back.ws.send(vote(R, 2));
+    await vi.waitFor(async () => expect(await socketStates(room)).toContainEqual({ r: R, c: 2, n: 1 }));
+    await evictDurableObject(room);
+    const listed = await runInDurableObject(room, (_room: GameRoom, state) => state.getWebSockets().map((ws) => ws.readyState));
+    expect(listed.sort()).toEqual([1, 1, 2]); // the dead one is still there, also after hibernation
+
+    await reveal(room, R);
+    await vi.waitFor(() => expect(other.messages.at(-1)).toEqual({ t: "results", r: R, counts: [0, 1, 1, 0], players: 2 }));
+  });
+
+  it("keeps the vote when the page is back too late to send it again", async () => {
+    const room = newRoom();
+    await setClock(room, START + 14_000);
+    await connect(room, ID);
+    await deliver(room, 0, vote(R, 3));
+    await setClock(room, START + 15_500); // the alarm is late
+    const back = await connect(room, ID);
+    await reveal(room, R);
+    await vi.waitFor(() => expect(back.messages.at(-1)).toEqual({ t: "results", r: R, counts: [0, 0, 0, 1], players: 1 }));
+  });
+
+  it("keeps other pages, and pages without a valid id, apart", async () => {
+    const room = newRoom();
+    await setClock(room, START + 1_000);
+    for (const id of ["", "", "short", "short", "a b".repeat(10), ID, "x".repeat(32)]) await connect(room, id);
+    const last = await connect(room, ID);
+    await vi.waitFor(() => expect(last.messages[0]).toMatchObject({ players: 7 }));
   });
 });
 

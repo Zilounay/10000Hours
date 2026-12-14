@@ -9,6 +9,7 @@ import {
   revealTimeMs,
   roundAt,
   ROUND_MS,
+  roundToReveal,
   type SocketState,
   tally,
 } from "../src/game-room";
@@ -106,9 +107,18 @@ describe("applyFrame", () => {
     expect(s).toEqual({ r: R, c: 2, n: 3 });
   });
 
-  it("starts fresh in a new round", () => {
-    const s = applyFrame({ r: R - 1, c: 2, n: 10 }, "garbage", now)!;
-    expect(s).toEqual({ r: R, c: -1, n: 1 });
+  it("starts fresh in a new round and keeps the vote of the round before", () => {
+    let s = applyFrame({ r: R - 1, c: 2, n: 10 }, "garbage", now)!;
+    expect(s).toEqual({ r: R, c: -1, n: 1, p: 2 });
+    s = applyFrame(s, vote(R, 1), now)!;
+    expect(s).toEqual({ r: R, c: 1, n: 2, p: 2 });
+    // One round on, the older vote is gone.
+    expect(applyFrame(s, vote(R + 1, 0), now + ROUND_MS)).toEqual({ r: R + 1, c: 0, n: 1, p: 1 });
+  });
+
+  it("keeps no earlier vote when there was none in the round just before", () => {
+    expect(applyFrame({ r: R - 1, c: -1, n: 3, p: 2 }, vote(R, 1), now)).toEqual({ r: R, c: 1, n: 1 });
+    expect(applyFrame({ r: R - 2, c: 3, n: 3 }, vote(R, 1), now)).toEqual({ r: R, c: 1, n: 1 });
   });
 
   it(`drops everything after ${MAX_MESSAGES_PER_ROUND} frames in a round`, () => {
@@ -117,7 +127,7 @@ describe("applyFrame", () => {
     expect(s).toEqual({ r: R, c: 0, n: MAX_MESSAGES_PER_ROUND });
     expect(applyFrame(s, vote(R, 3), now)).toBeNull();
     // The limit resets with the next round.
-    expect(applyFrame(s, vote(R + 1, 3), now + ROUND_MS)).toEqual({ r: R + 1, c: 3, n: 1 });
+    expect(applyFrame(s, vote(R + 1, 3), now + ROUND_MS)).toEqual({ r: R + 1, c: 3, n: 1, p: 0 });
   });
 });
 
@@ -132,5 +142,38 @@ describe("tally", () => {
       null,
     ];
     expect(tally(states, R)).toEqual([1, 0, 2, 0]);
+  });
+
+  it("finds the vote for a round in sockets that are already one round further", () => {
+    const states: SocketState[] = [
+      { r: R + 1, c: 0, n: 1, p: 3 },
+      { r: R + 1, c: 0, n: 1 },
+      { r: R + 2, c: 0, n: 1, p: 1 },
+      { r: R, c: 3, n: 1, p: 1 },
+    ];
+    expect(tally(states, R)).toEqual([0, 0, 0, 2]);
+  });
+});
+
+describe("roundToReveal", () => {
+  const due = revealTimeMs(R);
+
+  it("is the due round on time, slightly early, and late until the next reveal", () => {
+    for (const ms of [due, due - 1_000, due + 4_999, due + ROUND_MS - 1]) expect(roundToReveal(R, ms)).toBe(R);
+  });
+
+  it("is the latest round when the alarm is more than a round late", () => {
+    expect(roundToReveal(R, due + ROUND_MS)).toBe(R + 1);
+    expect(roundToReveal(R, due + 3 * ROUND_MS + 8_000)).toBe(R + 3);
+  });
+
+  it("is nothing when the alarm is too early, such as a repeated one", () => {
+    expect(roundToReveal(R, due - 1_001)).toBeNull();
+    expect(roundToReveal(R + 1, due + 2)).toBeNull();
+  });
+
+  it("goes by the clock when no round was stored (alarm set before T13)", () => {
+    expect(roundToReveal(undefined, due)).toBe(R);
+    expect(roundToReveal(undefined, due + 8_000)).toBe(R);
   });
 });
