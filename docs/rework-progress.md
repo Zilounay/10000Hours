@@ -27,7 +27,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T23 · done · sonnet · 506 quests from the feed (FeedQuests), six kinds, checked against the raw feed over 15 days; 303 tests
 - T24 · done · sonnet · best buyer in roubles (Mechanic, Jaeger, Ragman, Therapist; Peacekeeper pool too small), checked against the raw feed; 222 tests
 - T25 · todo · opus + Gil (tiers) · prefer well-known items (after T17, T18, T21)
-- T26 · todo · sonnet · meds, food and grenade questions (after T17, T21)
+- T26 · done · sonnet · six groups from the feed, drinks now imported too; left out: painkiller duration (feed and wiki disagree), limb health after surgery (no data); 322 tests
 - T27 · done · sonnet · wording rules, itemName above the picture, no level, no accuracy, bleed names; 43 + 29 tests, 24 h export clean (phone width checked with T19)
 - T28 · done · sonnet · CaliberFamilies table, nearest five of the family, caliber removed from the name, tile short names stored (FeedShortName); 168 tests
 
