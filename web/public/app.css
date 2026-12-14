@@ -219,6 +219,8 @@ a.game-button:focus-visible {
   height: auto;
   max-width: 100%;
   max-height: 100%;
+  /* The script sets the width, so a tall picture is cut to the slot's height: contain keeps its proportions. */
+  object-fit: contain;
 }
 
 .countdown-block.idle {

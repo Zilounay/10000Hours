@@ -351,10 +351,10 @@ public sealed class ItemImageTests : IAsyncLifetime
         // What the importer does for a changed page: new file name set, ImageSourceFile reset.
         await using (var db = _catalog.CreateDbContext())
         {
-            var row = await db.CatalogItems.SingleAsync();
+            var row = await db.CatalogItems.SingleAsync(TestContext.Current.CancellationToken);
             row.ImageSourceFile = null;
             row.ImageFilesRevisionId = 2;
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var result = await CreateSync().SyncAsync(CancellationToken.None);
@@ -457,9 +457,9 @@ public sealed class ItemImageTests : IAsyncLifetime
         item.GameItemId = null;
         await using (var db = _catalog.CreateDbContext())
         {
-            var row = await db.CatalogItems.SingleAsync();
+            var row = await db.CatalogItems.SingleAsync(TestContext.Current.CancellationToken);
             row.GameItemId = "zzz";
-            await db.SaveChangesAsync();
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         await CreateSync().SyncAsync(CancellationToken.None);
