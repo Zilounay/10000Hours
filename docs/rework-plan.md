@@ -109,14 +109,14 @@ per visitor, 40 a day in total), 502 GitHub failed, 503 no token. Plain text onl
 | server→client on connect | `{ "t":"hello", "now": <ms epoch>, "players": n }` | client derives its clock offset |
 | client→server | `{ "t":"vote", "r": <round>, "c": 0-3 }` | accepted only if `r` is the current round and it is in the question phase; the last vote wins; at most 10 messages per socket per round; frames over 200 bytes are ignored |
 | server→client at reveal | `{ "t":"results", "r": <round>, "counts":[a,b,c,d], "players": n }` | sent by the alarm at `round*20+15` s, at most once per round. A late alarm still counts every vote of its round; one that is late by a whole round or more sends only the latest revealed round |
-| client→server (T13) | `{"t":"ping"}` | exactly this text, without spaces, or it counts as an ordinary frame. Sent after the hello and then every 30 s while the page is visible. Does not count toward the 10 messages |
+| client→server (T13) | `{"t":"ping"}` | exactly this text, without spaces, or it counts as an ordinary frame. Sent after the hello and then after 30 s without any message, while the page is visible. The results come every 20 s, so a working connection hardly ever pings. Does not count toward the 10 messages |
 | server→client (T13) | `{"t":"pong"}` | sent by the runtime (`setWebSocketAutoResponse`) without waking the room. If nothing at all arrives within 10 s after a ping, the client drops the connection and connects again (30 s while the room has not answered a ping on this connection, for a room version without pong) |
 
 ## Budget (Workers Free plan)
 
 - Static assets and R2 public reads: free.
 - Durable Objects: incoming WebSocket messages are billed 20:1; outgoing messages are free. 100 players × 180 votes per hour ≈ 900 billed requests.
-- Pings (T13): 120 per player per hour ÷ 20 = 6 requests, so 100 players ≈ 600 more per hour, 1,500 per hour with the votes. 100 players around the clock ≈ 36,000, plus 4,320 alarms, of the 100,000 requests per day; the limit is reached at about 265 players who are there all day and vote every round (about 440 without pings). Cloudflare says that auto-responses cost no duration, but not clearly that they are free as requests, so they are counted here as ordinary incoming messages (checked 2026-12-14).
+- Pings (T13): one after each connect, and then only after 30 s of silence, so next to nothing while the results come every 20 s. 100 players who vote every round around the clock ≈ 21,600 requests plus 4,320 alarms, of the 100,000 per day; the limit is reached at about 440 such players. Cloudflare says that auto-responses cost no duration, but not clearly that they are free as requests, so count them as ordinary incoming messages (checked 2026-12-14).
 - Rows written: each round writes the alarm and the due round, 8,640 per day of the 100,000 free.
 - Duration: one room awake 24/7 ≈ 10,800 GB-s/day, under the 13,000 GB-s/day free limit. **Stop scheduling alarms when no sockets are connected.** A second game room (WoW) would need the $5/month Workers Paid plan.
 
@@ -279,7 +279,7 @@ The second production run found 54 "new" pages and imported none. Pages that `Im
 
 ### T13 — Vote socket robustness (model: Opus)
 
-1. **Dead connections look connected.** Add a ping/pong: `setWebSocketAutoResponse` in the room (it does not wake the object); the client pings every 30 s and reconnects if no answer arrives within 10 s. Check the request cost against "Budget" and add the messages to the protocol table.
+1. **Dead connections look connected.** Add a ping/pong: `setWebSocketAutoResponse` in the room (it does not wake the object); the client pings after 30 s of silence (changed in the review from "every 30 s": the results already prove that the connection works) and reconnects if no answer arrives within 10 s. Check the request cost against "Budget" and add the messages to the protocol table.
 2. **Very late alarm.** If the alarm fires after the next round has started, the previous round's results can be skipped and a socket that already sent something in the new round loses its old vote. Keep the previous round's vote until its results are sent.
 
 - **Done when:** vitest covers both, and on `wrangler dev` a client with a silently dropped connection reconnects by itself.

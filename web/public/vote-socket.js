@@ -5,7 +5,8 @@
 export const PING = '{"t":"ping"}';
 export const PONG = '{"t":"pong"}';
 
-const PING_EVERY_MS = 30_000;
+// The results come every 20 s and prove as much as a pong, so a working connection hardly ever needs a ping.
+const PING_AFTER_SILENCE_MS = 30_000;
 const ANSWER_WAIT_MS = 10_000;
 // A room that has not answered a ping on this connection may be an older version that cannot. It still sends the
 // results every 20 s, so it gets long enough for those to arrive.
@@ -49,11 +50,9 @@ export function createVoteSocket({ url, onStatus, onMessage }) {
 
   function receive(data) {
     // Whatever it is, it proves that the connection is alive.
-    if (waiting) {
-      waiting = false;
-      clearTimeout(checkTimer);
-      checkTimer = setTimeout(check, Math.max(0, checkedAt + PING_EVERY_MS - Date.now()));
-    }
+    waiting = false;
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(check, PING_AFTER_SILENCE_MS);
     if (data === PONG) {
       answersPings = true;
       return;

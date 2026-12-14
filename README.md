@@ -150,7 +150,7 @@ The only fixed cost is the domain registration. Everything else is within free t
 | Cloudflare R2 | questions and images | 10 GB stored, 10 million reads a month |
 | GitHub Actions | both workflows | free for public repositories |
 
-- Incoming WebSocket messages are billed 20:1, so 100 players voting every round is about 900 requests an hour, plus 600 for their pings.
+- Incoming WebSocket messages are billed 20:1, so 100 players voting every round is about 900 requests an hour.
 - The room stops its alarm when nobody is connected.
 - A second game room (World of Warcraft) would need the Workers Paid plan ($5 a month).
 - Hour files are kept forever. They add well under 1 GB a year.

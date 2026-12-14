@@ -79,7 +79,7 @@ describe("vote socket", () => {
     expect([CLIENT_PING, CLIENT_PONG]).toEqual([PING, PONG]);
   });
 
-  it("pings after the hello and then every 30 s, and keeps the pongs to itself", () => {
+  it("pings after the hello and then after every 30 s of silence, and keeps the pongs to itself", () => {
     const ws = connected();
     expect(pings(ws)).toBe(1);
     for (let n = 2; n <= 5; n++) {
@@ -119,13 +119,22 @@ describe("vote socket", () => {
 
   it("takes any message as proof of life", () => {
     const ws = connected();
-    wait(30);
     for (let n = 2; n <= 10; n++) {
+      wait(30);
       expect(pings(ws)).toBe(n);
       wait(9.9);
       ws.message(RESULTS);
-      wait(20.1);
     }
+    expect(sockets()).toHaveLength(1);
+  });
+
+  it("sends no ping while the results keep coming", () => {
+    const ws = connected();
+    for (let n = 0; n < 30; n++) {
+      wait(20);
+      ws.message(RESULTS);
+    }
+    expect(pings(ws)).toBe(1);
     expect(sockets()).toHaveLength(1);
   });
 
