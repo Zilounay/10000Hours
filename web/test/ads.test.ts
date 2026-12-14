@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { adOptions, isDemo, MEDIA_QUERY, NITRO_SITE_ID, PLACEMENTS, scriptUrl, setupAds } from "../public/ads.js";
+import { adOptions, isDemo, MEDIA_QUERY, NITRO_SITE_ID, PLACEMENTS, scriptUrl, setupAds, WIDE_QUERY } from "../public/ads.js";
 
 /** Just enough of a page for setupAds. */
-function fakePage(readyState = "complete") {
+function fakePage(readyState = "complete", wide = true) {
   const appended: any[] = [];
   const slots = PLACEMENTS.map((p) => {
     const rail = { attrs: new Set<string>(), setAttribute(n: string) { this.attrs.add(n); } };
@@ -20,6 +20,7 @@ function fakePage(readyState = "complete") {
     setTimeout: (fn: () => void) => fn(),
     requestAnimationFrame: (fn: () => void) => fn(),
     addEventListener() {},
+    matchMedia: (query: string) => ({ matches: query === WIDE_QUERY && wide }),
   };
   return { doc, win, slots, appended, created };
 }
@@ -67,7 +68,13 @@ describe("ads.js", () => {
       ["createAd", "ad-left"],
       ["createAd", "ad-right"],
     ]);
-    expect(queue[0][1][1]).toEqual(adOptions());
+    expect(queue[0][1][1]).toEqual(adOptions(true));
+  });
+
+  it("asks only for 160 px ads while the rails are 160 px wide", () => {
+    const page = fakePage("complete", false);
+    setupAds({ ...page, siteId: "site1", search: "" });
+    for (const [, args] of page.win.nitroAds.queue) expect(args[1].sizes).toEqual([[160, 600]]);
   });
 
   it("waits for the first paint", () => {
@@ -85,7 +92,7 @@ describe("ads.js", () => {
   });
 
   it("options never refresh faster than 30 s and match the CSS breakpoint", () => {
-    const o = adOptions();
+    const o = adOptions(true);
     expect(o.format).toBe("display");
     expect(o.refreshTime).toBeGreaterThanOrEqual(30);
     expect(o.refreshVisibleOnly).toBe(true);

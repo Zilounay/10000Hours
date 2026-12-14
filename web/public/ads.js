@@ -10,15 +10,20 @@ export const PLACEMENTS = [
 /** Same window as the CSS: at least 1425 px wide and 640 px high. Smaller windows get no ad. */
 export const MEDIA_QUERY = "(min-width: 1425px) and (min-height: 640px)";
 
-/** Options for one placement (https://api-docs.nitropay.com/interfaces/options.NitroAdOptions.html). */
-export function adOptions() {
+/** From here the CSS makes the rails 300 px wide. */
+export const WIDE_QUERY = "(min-width: 1705px)";
+
+/** Options for one placement; `wide` says whether the rail is 300 px (https://api-docs.nitropay.com/interfaces/options.NitroAdOptions.html). */
+export function adOptions(wide) {
   return {
     format: "display",
-    // 300x600 only fits from 1705 px, where the CSS makes the rail 300 wide; the container decides what fits.
-    sizes: [
-      [300, 600],
-      [160, 600],
-    ],
+    // Never ask for an ad that is wider than the rail: it would be cut off.
+    sizes: wide
+      ? [
+          [300, 600],
+          [160, 600],
+        ]
+      : [[160, 600]],
     mediaQuery: MEDIA_QUERY,
     refreshTime: 30, // never faster than 30 s, and not tied to the rounds
     refreshVisibleOnly: true,
@@ -107,9 +112,10 @@ export function setupAds(env = {}) {
     afterFirstPaint(win, doc, () => {
       try {
         addScript(doc, siteId);
+        const wide = win.matchMedia(WIDE_QUERY).matches;
         for (const { element, slot } of rails) {
           watchFilled(win, slot.parentElement, slot);
-          win.nitroAds.createAd(element, adOptions()).catch(() => {});
+          win.nitroAds.createAd(element, adOptions(wide)).catch(() => {});
         }
       } catch {
         // Ads must never break the page.
