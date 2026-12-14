@@ -21,8 +21,7 @@ internal sealed class TraderSource(string category, bool playerBuys) : IQuestion
     internal const int MinBestBuyerPool = 30;
 
     /// <summary>
-    /// Never the best buyer of anything: Ref pays only for Arena and Fence, Prapor and Skier are the traders nobody
-    /// wants to be asked about (decided by Gil).
+    /// Never the best buyer of anything (decided by Gil, 2026-12-14): they are removed before the best offer is chosen.
     /// </summary>
     internal static readonly IReadOnlySet<string> ExcludedBuyers =
         new HashSet<string>(["Ref", "Fence", "Prapor", "Skier"], StringComparer.Ordinal);
