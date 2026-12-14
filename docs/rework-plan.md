@@ -204,7 +204,8 @@ Not now. When scores arrive: hour files drop `correct`; the pipeline posts the a
 
 ## Follow-up tickets (after the T0–T8 rework)
 
-Order: T10 first (it gates the Azure shutdown). T11–T14 are independent code tickets. Then T15, then T16.
+Order: T10 first (it gates the Azure shutdown). Then the code tickets, one at a time because several edit the same files: T17, T12, T18, T19, T20, T11, T13, T14. Fixed dependencies: T18 needs T12, and T20 needs T19. Then T15, then T16.
+T17–T20 come from Gil's first test of the live site (2026-12-14).
 The "Key rules" above still apply, including: a published hour file is never replaced.
 
 ### T10 — Production acceptance (coordinator + [Gil])
@@ -232,6 +233,7 @@ The second production run found 54 "new" pages and imported none. Pages that `Im
 
 - Confirm the cause, and log why each page is skipped.
 - Record skipped pages so they are retried only when the wiki page changes. Keep transient failures retryable.
+- Design the record so that T18 can reuse it for pages that are skipped on purpose (keys and maps), with the skip reason stored.
 - Remove the unused `WikiSync:DailyRunHourUtc` option.
 - **Done when:** tests cover skip, unchanged and changed, and a second `sync` in a row offers none of the skipped pages.
 
@@ -271,3 +273,72 @@ Confirm each deletion with Gil. It cannot be undone, and it ends the quick way b
 - **[Gil]** The Azure app registration (OIDC) used by the old deploy, and its role assignment.
 - Local merged `rework/*` branches. Leave `Luna-Review` alone unless Gil says otherwise.
 - **Done when:** none of the above remains, the site still loads and a "Rounds" run is still green.
+
+### T17 — Use the in-game icon for every item (model: Sonnet)
+
+**Problem.** `WikiCatalogApiClient` asks the wiki for `pageimages`, which is Fandom's automatic guess. A survey of all 4,763 items (2026-12-14) found that it is never the icon: 4,033 items get the 3D render, 580 get an unrelated picture from the article, and 150 get nothing. Examples: reticle pictures for scopes, `Glock-17_customs.png`, `MP-133_customs.png`, `Drive-in-PC.png` for the Secure Flash drive.
+
+**Image source, first match wins:**
+
+1. **Tarkov.dev `gridImageLink`** from `regular/items`, which `sync` already downloads for prices. This is the inventory tile from the game: coloured background and short name. Match on `GameItemId`, then on the page title in `wikiLink` (some wiki `node` IDs are outdated). Covers 4,361 items.
+   - **Weapons:** use the tile of `properties.defaultPreset` when there is one. The weapon's own tile shows it without its default parts.
+2. **The wiki infobox `icon` field.** Weapons have no such field. Their icon is a nameless parameter: `|Glock17 icon.png     (Icon is hidden on purpose, placed here for accessibility)`. Covers 256 of the remaining 402 items.
+3. **The wiki infobox `image` field** (the 3D render), for the last 146.
+4. Otherwise no image. Never use `pageimages` again.
+
+Resolve wiki file names to URLs with `prop=imageinfo`, in batches.
+
+**Also needed:**
+
+- **Refresh the existing catalog.** `sync` only re-imports changed wiki pages, so the images already stored would stay wrong. Compare each item's wanted source URL with `ImageSourceUrl` on every sync and download when it differs or the file is missing. The wikitext is not stored, so decide how items without a Tarkov.dev tile get their `icon`/`image` names the first time (for example, new columns filled by re-reading those pages once).
+- If a download fails, keep the old file and URL so the next sync tries again.
+- **Display.** Tiles are small (64 px per inventory cell). In `app.css`, keep the proportions and do not enlarge a tile beyond twice its size.
+- Update the image paragraphs in `docs/catalog-data.md`.
+
+- **Done when:** tests cover each source, the weapon preset, the hidden weapon icon and the refresh of an unchanged page; and the coordinator shows Gil a contact sheet with every item below plus 50 random items. Reported by Gil: MP-133 12ga pump-action shotgun, Glock 17 9x19 pistol, the five AKS-74 rifles, Secure Flash drive, Bronze lion figurine, Military COFDM Wireless Signal Transmitter, 9x18mm PM SP7 gzh (had no image), and at least 10 scopes and sights.
+
+### T18 — Remove keys and maps from the catalog (model: Sonnet, after T12)
+
+No question may be about a key or a map, or offer one as an answer.
+
+- **Keys:** pages using `Infobox key` (246, keycards included), plus item pages whose name contains the word "key" or "keycard", singular or plural. The second rule catches 10 more: Car keys, Black Division encryption keys, Missam forklift key, Ariadne symbol key, Case key, Tarkov City souvenir key, TerraGroup Labs master keycard, Key to the closed premises of the Health Resort, and the two "Jacket (… key)" containers.
+  - **Keep** these, which are not keys: Key tool, Key case, Keycard holder case, RFID keycard encryption device.
+- **Maps:** item pages whose name contains the word "map" or "maps" (20, such as Factory plan map, Minefield map (Woods), Map piece, Topographic survey maps and Rogue intel maps).
+- Put the rule in one place, with the exceptions as a short list.
+- The importer skips these pages through T12's skip record. Items already in the catalog become inactive, and `SyncActiveFlagsAsync` must not reactivate them just because the wiki still lists them.
+- Published hours are never replaced, so keys and maps can still appear for up to 24 h after the first run with this change. Tell Gil.
+- **Done when:** tests cover both rules, the exceptions and two `sync` runs in a row; and an export of 24 hours contains no excluded item in any question or answer.
+
+### T19 — Game screen: question ID, wrong answer, countdown label (model: Haiku)
+
+1. **Question ID.** Show `#<round>` in small muted text on the question card. The round number already identifies one question for good, because published hours never change, so the hour files need no new field. Clicking it copies it. Say in "Data contracts" that the round number is the question ID.
+2. **Look up an ID.** New generator command `question <id>`: downloads the hour file that contains the round and prints the question, the answers, the correct one, the image URLs and the UTC time. Document it in the README.
+3. **Remove "Choose before time runs out".** Show only the number during the question. Keep "Next question in" during the reveal, and reserve its space so nothing moves.
+4. **Wrong answer turns red.** At the reveal, if the player's choice is wrong, it changes from blue to red with a ✗ (so it does not depend on colour alone). The correct answer stays green with its ✓. Choosing nothing turns nothing red.
+
+- **Done when:** checked on `wrangler dev` with a right answer, a wrong answer and no answer, on desktop and phone widths, with no layout movement between phases.
+
+### T20 — "Report issue" form that creates a GitHub issue (model: Sonnet, after T19)
+
+Same approach as Yeetle's Report form: see `feedback()` in `../../Yeetle/server/worker.js`. The Worker creates the issue, so players need no GitHub account and the token never reaches the browser.
+
+**Client**
+
+- A "Report issue" button on the game page and a link in the home page footer. It opens a `<dialog>`; the game keeps running behind it.
+- Fields: kind (Problem with a question / Bug / Idea / Other), title, description. Say clearly that **the report becomes a public issue on GitHub**.
+- **Keep the question the player saw.** A round lasts 20 seconds, so store the round when the dialog opens. Let the player pick that question, the one before it, or none. Show its ID and text.
+- Pressing Send reacts at once ("Sending…"), then shows a link to the issue. On failure, keep the text and offer a link to GitHub's own form, already filled in.
+
+**Worker**: `POST /report` (add the path to `run_worker_first`)
+
+- Check the `Origin` with the existing allowlist, the body size and the field lengths. Accept only known kinds.
+- Create the issue in `Zilounay/10000Hours` with a matching label (`bug`, `enhancement`, and two new ones: `question-problem`, `feedback`). Add the question ID, its text and the hour file link. The Worker reads the question from the published hour file; it does not trust the client's copy.
+- Neutralise `@name` mentions as Yeetle does, so reports notify nobody.
+- **Abuse limits:** 40 reports a day in total and 3 per 10 minutes per visitor. Yeetle counts in D1; here use a small separate Durable Object, not `GameRoom`. Do not store IP addresses in the clear. Add a hidden trap field for bots. Turnstile only if spam shows up.
+
+**GitHub**
+
+- Issue forms in `.github/ISSUE_TEMPLATE/` with the same kinds and fields. The fallback link fills them in.
+- **[Gil]** Create a fine-grained token: only the `10000Hours` repository, only **Issues: Read and write**. Then run `npx wrangler secret put GITHUB_TOKEN` in `/web` and paste it there, never in the chat. It expires after at most a year: note the date in the README.
+
+- **Done when:** vitest covers validation, both limits, mentions and a GitHub failure (with GitHub faked); one real report from production creates a correct issue, which is then closed; and the fallback link opens a filled-in form. Add `POST /report` to "Data contracts".

@@ -18,3 +18,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T14 · todo · haiku · action versions, npm scripts, 60-day schedule, .gitignore
 - T15 · todo · Gil + coordinator · check and stop Azure
 - T16 · todo · coordinator · remove Azure leftovers
+- T17 · todo · sonnet · in-game icon for every item (wrong or missing images)
+- T18 · todo · sonnet · remove keys and maps (after T12)
+- T19 · todo · haiku · question ID, red wrong answer, countdown label
+- T20 · todo · sonnet + Gil (token) · "Report issue" form → GitHub issue (after T19)
