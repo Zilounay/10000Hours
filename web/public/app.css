@@ -605,3 +605,100 @@ a.game-button:focus-visible {
   opacity: 0.65;
   cursor: default;
 }
+
+/* Privacy page */
+
+.text-page {
+  width: min(100%, 44rem);
+  margin: 0 auto;
+  padding: 2rem 1rem;
+  line-height: 1.55;
+}
+
+.text-page h2 {
+  margin: 1.75rem 0 0.4rem;
+  font-size: 1.2rem;
+}
+
+/* Side ads. Each rail is reserved at its full size, so an ad that loads, refreshes or stays empty moves nothing.
+   Rails start 150 px from the game column (48rem, centred) and are fixed, so they never cover it. */
+
+.ad-rail {
+  display: none;
+  position: fixed;
+  top: 50%;
+  height: 600px;
+  transform: translateY(-50%);
+  z-index: 1;
+}
+
+.ad-rail > div {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.ad-rail::before {
+  content: "Advertisement";
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  padding-bottom: 2px;
+  color: #6f7a8c;
+  font-size: 0.65rem;
+  text-align: center;
+  visibility: hidden;
+}
+
+.ad-rail[data-filled]::before {
+  visibility: visible;
+}
+
+.ad-demo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed #6f7a8c;
+  background: rgba(255, 255, 255, 0.06);
+  color: #c5d5ef;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.ad-demo-large {
+  display: none;
+}
+
+@media (min-width: 1425px) and (min-height: 640px) {
+  .ad-rail {
+    display: block;
+    width: 160px;
+  }
+
+  .ad-rail-left {
+    left: calc(50% - 24rem - 150px - 160px);
+  }
+
+  .ad-rail-right {
+    left: calc(50% + 24rem + 150px);
+  }
+}
+
+@media (min-width: 1705px) and (min-height: 640px) {
+  .ad-rail {
+    width: 300px;
+  }
+
+  .ad-rail-left {
+    left: calc(50% - 24rem - 150px - 300px);
+  }
+
+  .ad-demo-small {
+    display: none;
+  }
+
+  .ad-demo-large {
+    display: inline;
+  }
+}

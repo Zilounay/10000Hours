@@ -624,9 +624,9 @@ From Gil's third round of feedback (2026-12-14). The rules are in "Question word
 
 **Goal.** One large ad on each side of the game on desktop, earning as much as possible without risking the ad account. Network: **Nitro** (nitropay.com, gaming sites). AdSense is not used: it forbids sticky units that the publisher places on both sides, and any automatic refresh.
 
-**Ads stay off in this ticket.** There is no Nitro account yet, and Gil first decides the licence question below. While the site ID is empty, no third-party script loads, nothing is requested and no space is visible.
+**Ads stay off in this ticket.** There is no Nitro account yet. While the site ID is empty, no third-party script loads, nothing is requested and no space is visible.
 
-> **Licence (found 2026-12-14).** The wiki's API (`action=query&meta=siteinfo&siprop=rightsinfo`) says **CC BY-NC-SA**: non-commercial. Our footer says CC BY-SA. Most categories use wiki values or item types, and about 410 items use a wiki picture. Do not set the site ID before Gil has decided how to handle this.
+> **Licence (found 2026-12-14).** The wiki's API (`action=query&meta=siteinfo&siprop=rightsinfo`) says **CC BY-NC-SA**: non-commercial. Our footer says CC BY-SA. Most categories use wiki values or item types, and about 410 items use a wiki picture. Decided by Gil, 2026-12-14: he accepts this risk, the content stays as it is and ads may be turned on.
 
 **1. `web/public/ads.js`** (ES module, no dependency), loaded by `game.html`, `index.html` and the privacy page:
 
@@ -650,9 +650,7 @@ From Gil's third round of feedback (2026-12-14). The rules are in "Question word
 
 **3. Privacy page** (`web/public/privacy.html`, served at `/privacy`, linked in every footer). Ad networks require one. Plain English and only true statements; check each against the code: the score in `localStorage`, the random page id and votes, the report form (public GitHub issue, hashed address for 10 minutes), Cloudflare as host, and the ads: if ads are shown, Nitro and its partners may use cookies, and visitors in the EU/UK are asked for consent first. Contact: the GitHub issues link. No name or email address. Put Nitro's "Do Not Sell" element `<span data-ccpa-link="1"></span>` there and in the home page footer.
 
-**4. Correct the licence credit** to CC BY-NC-SA in `game.html`, `index.html` and the README (its own commit).
-
-**5. README**, section "Ads": how it works, the demo address, and the steps to turn ads on: set `NITRO_SITE_ID`; add `web/public/_redirects` with `/ads.txt https://api.nitropay.com/v1/ads-<id>.txt 301`; Nitro's consent box must be on in its panel; after the deploy, check `/ads.txt`. Do not create the redirect now.
+**4. README**, section "Ads": how it works, the demo address, and the steps to turn ads on: set `NITRO_SITE_ID`; add `web/public/_redirects` with `/ads.txt https://api.nitropay.com/v1/ads-<id>.txt 301`; Nitro's consent box must be on in its panel; after the deploy, check `/ads.txt`. Do not create the redirect now.
 
 - Tests for the logic of `ads.js` (off without an ID, the placements and their options, demo mode loads nothing external).
 - **Done when:** `npm test` passes; on `wrangler dev`, `/game` looks the same as before and requests nothing from Nitro, and `/game?ads=demo` is right at 1366, 1440, 1920 and 2560 px wide and at phone width, with no overlap and no horizontal scrollbar.
