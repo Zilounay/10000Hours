@@ -63,6 +63,17 @@ internal sealed class TestCatalog : IDbContextFactory<CatalogDbContext>, IAsyncD
         return item;
     }
 
+    /// <summary>A value stored from the feed (T22): its own context key, next to the wiki's row.</summary>
+    public void AddFeedValue(CatalogItem item, string key, double value) =>
+        _stats.Add(new ItemStat
+        {
+            Item = item,
+            StatCategoryKey = key,
+            NumericValue = value,
+            ContextKey = "feed:" + key,
+            OriginalValue = value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        });
+
     /// <param name="currency">The currency the trader pays or charges in.</param>
     /// <param name="roubles">The feed's priceRUB. Left out, the row looks like one stored before T24.</param>
     public void AddOffer(

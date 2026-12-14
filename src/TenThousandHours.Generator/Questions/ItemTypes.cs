@@ -9,6 +9,17 @@ internal static class ItemTypes
     public const string LightMachineGun = "Light machine gun";
     public const string MarksmanRifle = "Designated marksman rifle";
 
+    public const string Backpack = "Backpack";
+    public const string ChestRig = "Chest rig";
+    public const string ArmoredChestRig = "Armored chest rig";
+
+    /// <summary>The cases, wallets and boxes you carry things in (not the secure container).</summary>
+    public const string Container = "Container";
+    public const string SecureContainer = "Secure container";
+
+    /// <summary>Every type that has a number of slots inside it (what the feed calls <c>capacity</c>).</summary>
+    public static readonly string[] SlotHolders = [Backpack, ChestRig, ArmoredChestRig, Container, SecureContainer];
+
     public const string Magazine = "Magazine";
     public const string Helmet = "Helmet";
 
@@ -57,7 +68,9 @@ internal static class ItemTypes
         ["Tools"] = "Tool",
         ["Valuables"] = "Valuable",
         ["Flammable materials"] = "Flammable material",
-        ["Quest Item"] = "Quest item"
+        ["Quest Item"] = "Quest item",
+        // Duffle bag, Transformer Bag: backpacks that the wiki gives a type of their own.
+        ["Bag"] = "Backpack"
     };
 
     // Only the types that do not read well in lower case.
