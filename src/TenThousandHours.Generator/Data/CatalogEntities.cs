@@ -26,6 +26,21 @@ public sealed class CatalogItem
     public string? GameItemId { get; set; }
     public string? ImageSourceUrl { get; set; }
     public string? ImageStorageKey { get; set; }
+
+    /// <summary>Where the stored image came from: "tile", "preset-tile", "icon" or "image". Null: none or not decided yet.</summary>
+    public string? ImageSource { get; set; }
+
+    /// <summary>The wiki file name that <see cref="ImageSourceUrl"/> was resolved from (icon and image sources only).</summary>
+    public string? ImageSourceFile { get; set; }
+
+    /// <summary>File name of the infobox "icon" field (for weapons: the hidden unnamed parameter).</summary>
+    public string? WikiIconFile { get; set; }
+
+    /// <summary>File name of the infobox "image" field (the 3D render).</summary>
+    public string? WikiImageFile { get; set; }
+
+    /// <summary>The page revision the two file names were read from. Null: never read yet.</summary>
+    public long? ImageFilesRevisionId { get; set; }
     public string RequirementsJson { get; set; } = "[]";
 }
 

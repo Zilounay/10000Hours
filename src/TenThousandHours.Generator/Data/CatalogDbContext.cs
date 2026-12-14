@@ -34,6 +34,10 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             entity.HasIndex(item => item.GameItemId);
             entity.Property(item => item.ImageSourceUrl).HasMaxLength(2000);
             entity.Property(item => item.ImageStorageKey).HasMaxLength(500);
+            entity.Property(item => item.ImageSource).HasMaxLength(20);
+            entity.Property(item => item.ImageSourceFile).HasMaxLength(500);
+            entity.Property(item => item.WikiIconFile).HasMaxLength(500);
+            entity.Property(item => item.WikiImageFile).HasMaxLength(500);
             entity.HasOne(item => item.SourcePage)
                 .WithOne()
                 .HasForeignKey<CatalogItem>(item => item.PageId)

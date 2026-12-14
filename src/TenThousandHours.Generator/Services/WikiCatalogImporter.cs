@@ -1,24 +1,18 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using TenThousandHours.Data;
 using TenThousandHours.Questions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
 
 namespace TenThousandHours.Services;
 
-public sealed partial class WikiCatalogImporter(
+public sealed class WikiCatalogImporter(
     WikiCatalogApiClient apiClient,
     IDbContextFactory<CatalogDbContext> dbContextFactory,
     QuizQuestionGenerator questionGenerator,
     TarkovTraderPriceSyncClient traderPriceSyncClient,
-    IHttpClientFactory httpClientFactory,
-    IConfiguration configuration,
-    IHostEnvironment environment,
     ILogger<WikiCatalogImporter> logger)
 {
     private const int PageBatchSize = 50;
@@ -40,10 +34,6 @@ public sealed partial class WikiCatalogImporter(
         new("Gear mods", "gear", 10),
         new("Quests", "quest", 100)
     ];
-
-    private readonly string _imageDirectory = Path.GetFullPath(
-        configuration["Catalog:ImageDirectory"] ?? Path.Combine("App_Data", "images"),
-        environment.ContentRootPath);
 
     public async Task ImportInitialCatalogAsync(CancellationToken cancellationToken)
     {
@@ -161,7 +151,6 @@ public sealed partial class WikiCatalogImporter(
             cancellationToken.ThrowIfCancellationRequested();
             var batchIds = pageIds.Skip(offset).Take(PageBatchSize).ToArray();
             var pageContents = await apiClient.GetPageContentsAsync(batchIds, cancellationToken);
-            var images = new List<(long PageId, string Url, bool ForceRefresh)>();
             var itemPageIdsToReplace = new List<long>();
 
             await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
@@ -203,9 +192,6 @@ public sealed partial class WikiCatalogImporter(
                     dbContext.WikiSourcePages.Add(sourcePage);
                 }
 
-                var imageNeedsRefresh = sourcePage.ImportedRevisionId != page.RevisionId
-                    || !itemRows.TryGetValue(page.PageId, out var existingItem)
-                    || !StringComparer.Ordinal.Equals(existingItem.ImageSourceUrl, page.ImageUrl);
                 sourcePage.NamespaceId = page.NamespaceId;
                 sourcePage.Title = page.Title;
                 sourcePage.CanonicalUrl = BuildCanonicalUrl(page.Title);
@@ -265,11 +251,6 @@ public sealed partial class WikiCatalogImporter(
                             OriginalValue = parsedStat.OriginalValue
                         });
                     }
-
-                    if (page.ImageUrl is not null)
-                    {
-                        images.Add((page.PageId, page.ImageUrl, imageNeedsRefresh));
-                    }
                 }
 
                 importedCount++;
@@ -291,7 +272,6 @@ public sealed partial class WikiCatalogImporter(
                 await transaction.CommitAsync(cancellationToken);
             }
 
-            await DownloadImagesAsync(images, itemRows, cancellationToken);
             logger.LogInformation(
                 "Imported {ImportedCount} of {CandidateCount} Tarkov Wiki pages.",
                 Math.Min(offset + batchIds.Length, importedCount),
@@ -326,7 +306,17 @@ public sealed partial class WikiCatalogImporter(
         item.GameItemId = infobox.Fields.TryGetValue("node", out var gameItemId)
             ? WikiCatalogParser.CleanMarkup(gameItemId)
             : null;
-        item.ImageSourceUrl = page.ImageUrl;
+
+        // Images are chosen later by ItemImageSync. Here only the file names of the infobox are kept.
+        var imageFiles = WikiCatalogParser.ReadImageFiles(infobox);
+        if (item.ImageFilesRevisionId != page.RevisionId)
+        {
+            item.ImageSourceFile = null;
+        }
+
+        item.WikiIconFile = imageFiles.Icon;
+        item.WikiImageFile = imageFiles.Image;
+        item.ImageFilesRevisionId = page.RevisionId;
         item.RequirementsJson = BuildRequirements(infobox.Fields);
         return item;
     }
@@ -415,100 +405,6 @@ public sealed partial class WikiCatalogImporter(
         quest.RewardsJson = SerializeSection(page.Wikitext, "Rewards");
     }
 
-    private async Task DownloadImagesAsync(
-        IReadOnlyCollection<(long PageId, string Url, bool ForceRefresh)> images,
-        IReadOnlyDictionary<long, CatalogItem> itemRows,
-        CancellationToken cancellationToken)
-    {
-        if (images.Count == 0)
-        {
-            return;
-        }
-
-        Directory.CreateDirectory(_imageDirectory);
-        using var concurrencyLimit = new SemaphoreSlim(4);
-        var downloadTasks = images.Select(async image =>
-        {
-            await concurrencyLimit.WaitAsync(cancellationToken);
-            try
-            {
-                if (!image.ForceRefresh
-                    && itemRows.TryGetValue(image.PageId, out var existingItem)
-                    && existingItem.ImageStorageKey is { } existingKey
-                    && File.Exists(Path.Combine(_imageDirectory, Path.GetFileName(existingKey))))
-                {
-                    return;
-                }
-
-                using var request = new HttpRequestMessage(HttpMethod.Get, image.Url);
-                request.Headers.Referrer = new Uri("https://escapefromtarkov.fandom.com/");
-                using var response = await httpClientFactory
-                    .CreateClient("tarkov-wiki")
-                    .SendAsync(request, cancellationToken);
-                response.EnsureSuccessStatusCode();
-
-                var extension = GetImageExtension(response.Content.Headers.ContentType?.MediaType, image.Url);
-                var storageKey = $"{image.PageId}{extension}";
-                var imagePath = Path.Combine(_imageDirectory, storageKey);
-                var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-                await File.WriteAllBytesAsync(imagePath, bytes, cancellationToken);
-
-                if (itemRows.TryGetValue(image.PageId, out var item))
-                {
-                    item.ImageStorageKey = Path.Combine("images", storageKey).Replace('\\', '/');
-                }
-            }
-            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-            {
-                // One bad image (HTTP error, timeout, unsupported URL, disk error) must not abort the import.
-                logger.LogWarning(exception, "Could not download the Tarkov Wiki image for page {PageId}.", image.PageId);
-            }
-            finally
-            {
-                concurrencyLimit.Release();
-            }
-        });
-
-        await Task.WhenAll(downloadTasks);
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        foreach (var (pageId, _, _) in images)
-        {
-            if (itemRows.TryGetValue(pageId, out var item) && item.ImageStorageKey is not null)
-            {
-                dbContext.CatalogItems.Attach(item);
-                dbContext.Entry(item).Property(row => row.ImageStorageKey).IsModified = true;
-            }
-        }
-
-        await dbContext.SaveChangesAsync(cancellationToken);
-    }
-
-    private static string GetImageExtension(string? mediaType, string imageUrl)
-    {
-        var extension = mediaType?.ToLowerInvariant() switch
-        {
-            "image/png" => ".png",
-            "image/jpeg" => ".jpg",
-            "image/webp" => ".webp",
-            "image/gif" => ".gif",
-            "image/svg+xml" => ".svg",
-            _ => null
-        };
-
-        if (extension is not null)
-        {
-            return extension;
-        }
-
-        var extensionMatch = ImageExtensionRegex().Match(new Uri(imageUrl).AbsolutePath);
-        if (!extensionMatch.Success)
-        {
-            throw new InvalidDataException($"The wiki returned an unsupported image URL: {imageUrl}");
-        }
-
-        return $".{extensionMatch.Groups[1].Value.ToLowerInvariant()}";
-    }
-
     private static bool IsQuestPage(string wikitext, ParsedInfobox? infobox) =>
         infobox?.TemplateName.Contains("quest", StringComparison.OrdinalIgnoreCase) == true
         || wikitext.Contains("==Objectives==", StringComparison.OrdinalIgnoreCase)
@@ -569,7 +465,4 @@ public sealed partial class WikiCatalogImporter(
     private sealed record CategoryRoot(string Title, string EntityKind, int Priority);
 
     private sealed record PageTarget(string EntityKind, string CategoryKey, int Priority = 0);
-
-    [GeneratedRegex(@"\.(png|jpe?g|gif|webp|svg)(?:/|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex ImageExtensionRegex();
 }

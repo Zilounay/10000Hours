@@ -199,7 +199,13 @@ a.game-button:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* The slot has a fixed size, so nothing moves while the picture loads. Item pictures are inventory tiles, 64 px per
+   grid cell (1x1 up to 6x2 and more). They keep their proportions and are shown at twice their size at most
+   (app.js sets that width once the picture has loaded), smaller where the slot is too small. */
 .question-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: min(100%, 24rem);
   height: 16rem;
   margin: 0 auto 1rem;
@@ -209,9 +215,10 @@ a.game-button:focus-visible {
 .question-image img,
 .answer-image img {
   display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
 }
 
 .countdown-block.idle {
@@ -263,6 +270,9 @@ a.game-button:focus-visible {
 }
 
 .answer-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: min(100%, 12rem);
   height: 9rem;
   border-radius: 0.5rem;
