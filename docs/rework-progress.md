@@ -8,6 +8,6 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T3 · done · sonnet · export command + RoundExporter, 32 tests pass, output verified (23 hours, 180 rounds each)
 - T4 · done · sonnet · rounds.yml; 2 live runs green, 23 hours + 2018 images published and checked, published hours never replaced
 - T5 · done · opus · web/ Worker + GameRoom, 29 vitest tests, wrangler dev checked with a live vote
-- T6 · todo · sonnet ·
+- T6 · done · sonnet · web/public client; two tabs checked: same question, countdown, shared percentages
 - T7 · todo · haiku ·
 - T8 · todo · sonnet ·
