@@ -218,19 +218,19 @@ public sealed class WellKnownItemTests
         SupplyStats.Fragments, SupplyStats.ExplosionRadius
     ];
 
-    /// <summary>Twelve items of every type: four known, four familiar, four obscure, all with different values.</summary>
+    /// <summary>Eighteen items of every type: six known, six familiar, six obscure, all with different values.</summary>
     private static QuestionCatalog CreateCatalog(IEnumerable<string> types)
     {
         var items = new List<QuizItem>();
         foreach (var type in types)
         {
-            for (var index = 0; index < 12; index++)
+            for (var index = 0; index < 18; index++)
             {
                 items.Add(Item(
                     1_000 + items.Count,
                     (PopularityTier)(index % 3),
                     type,
-                    numbers: [.. Stats.Select((stat, offset) => (stat, 10.0 + (index * 5 + offset) % 12 * 7))],
+                    numbers: [.. Stats.Select((stat, offset) => (stat, 10.0 + (index * 5 + offset) % 18 * 7))],
                     texts: [("ricochetchance", index % 2 == 0 ? "High" : "Low"), ("caliber", index % 2 == 0 ? "9x19mm" : "5.56x45mm")]));
             }
         }
