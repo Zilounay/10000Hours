@@ -617,3 +617,42 @@ From Gil's third round of feedback (2026-12-14). The rules are in "Question word
 
 - Update the "Questions" section of `docs/catalog-data.md`.
 - **Done when:** tests cover each family, the nearest-5 rule, a magazine with two calibers and an unknown caliber; a test over every weapon and magazine of a sample catalog finds no alias in `itemName`; an export of 24 hours has no caliber question with answers from two families or with two right answers; and the coordinator shows Gil 20 samples.
+
+## Monetization
+
+### T31 — Side ads on the game page (model: Sonnet)
+
+**Goal.** One large ad on each side of the game on desktop, earning as much as possible without risking the ad account. Network: **Nitro** (nitropay.com, gaming sites). AdSense is not used: it forbids sticky units that the publisher places on both sides, and any automatic refresh.
+
+**Ads stay off in this ticket.** There is no Nitro account yet, and Gil first decides the licence question below. While the site ID is empty, no third-party script loads, nothing is requested and no space is visible.
+
+> **Licence (found 2026-12-14).** The wiki's API (`action=query&meta=siteinfo&siprop=rightsinfo`) says **CC BY-NC-SA**: non-commercial. Our footer says CC BY-SA. Most categories use wiki values or item types, and about 410 items use a wiki picture. Do not set the site ID before Gil has decided how to handle this.
+
+**1. `web/public/ads.js`** (ES module, no dependency), loaded by `game.html`, `index.html` and the privacy page:
+
+- One constant at the top: `NITRO_SITE_ID = ""`. Empty means off.
+- When it is set: install Nitro's queue stub and add `https://s.nitropay.com/ads-<id>.js` as an async script with `data-cfasync="false"`. Never proxy or bundle that script. It starts after the first paint and can never delay or break the game: a blocked or failed script leaves the page as it was, without an error in the console from our code.
+- Stub (from Nitro's docs): `window.nitroAds=window.nitroAds||{createAd:function(){return new Promise(e=>{window.nitroAds.queue.push(["createAd",arguments,e])})},addUserToken:function(){window.nitroAds.queue.push(["addUserToken",arguments])},queue:[]}`
+- Create the two placements only where the rails exist (the game page). Per side: `format: "display"`, `sizes` as below, `refreshTime: 30`, `refreshVisibleOnly: true`, `refreshLimit: 240` (two hours), `report: { enabled: true, icon: true, wording: "Report Ad", position: "top-right" }`, and a `mediaQuery` equal to the CSS breakpoint of that size. Never refresh faster than 30 s, and do not tie the refresh to the rounds. Options: <https://api-docs.nitropay.com/interfaces/options.NitroAdOptions.html>.
+- `/game?ads=demo` shows plain labelled boxes of the exact size in the rails, without loading anything from Nitro, so the layout can be checked without an account.
+
+**2. Layout** (`game.html`, `app.css`)
+
+| Window (and at least 640 px high) | Each side |
+|---|---|
+| below 1425 px wide | nothing |
+| from 1425 px | 160x600 |
+| from 1705 px | 300x600 (160x600 may fill it too) |
+
+- The rails are fixed, centred vertically, and start **150 px from the game column** (Google's recommended distance beside games; ad exchanges punish accidental clicks). They never cover the game, the footer text or the report dialog, and never cause a horizontal scrollbar.
+- The size of a rail is reserved by the CSS, so an ad that loads, refreshes or stays empty moves nothing. An empty rail is invisible. A small "Advertisement" label shows only when there is an ad (or the demo box).
+- The rails come after the game in the DOM and are `aside` elements with a label for screen readers.
+
+**3. Privacy page** (`web/public/privacy.html`, served at `/privacy`, linked in every footer). Ad networks require one. Plain English and only true statements; check each against the code: the score in `localStorage`, the random page id and votes, the report form (public GitHub issue, hashed address for 10 minutes), Cloudflare as host, and the ads: if ads are shown, Nitro and its partners may use cookies, and visitors in the EU/UK are asked for consent first. Contact: the GitHub issues link. No name or email address. Put Nitro's "Do Not Sell" element `<span data-ccpa-link="1"></span>` there and in the home page footer.
+
+**4. Correct the licence credit** to CC BY-NC-SA in `game.html`, `index.html` and the README (its own commit).
+
+**5. README**, section "Ads": how it works, the demo address, and the steps to turn ads on: set `NITRO_SITE_ID`; add `web/public/_redirects` with `/ads.txt https://api.nitropay.com/v1/ads-<id>.txt 301`; Nitro's consent box must be on in its panel; after the deploy, check `/ads.txt`. Do not create the redirect now.
+
+- Tests for the logic of `ads.js` (off without an ID, the placements and their options, demo mode loads nothing external).
+- **Done when:** `npm test` passes; on `wrangler dev`, `/game` looks the same as before and requests nothing from Nitro, and `/game?ads=demo` is right at 1366, 1440, 1920 and 2560 px wide and at phone width, with no overlap and no horizontal scrollbar.
