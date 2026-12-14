@@ -23,7 +23,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T19 · todo · haiku · question ID, red wrong answer, countdown label
 - T20 · todo · sonnet + Gil (token) · "Report issue" form → GitHub issue (after T19)
 - T21 · done · opus · weights in appsettings, one source per category in Questions/Sources, spread and no repeats, `stats` command, new `category` field in the hour file; 76 tests
-- T22 · todo · sonnet · slot questions for backpacks, rigs and cases (after T17, T21)
+- T22 · done · sonnet · capacity from the feed (FeedStatTable), wiki as fallback, variants merged; secure containers share the turns of the cases; 257 tests
 - T23 · todo · sonnet · quest questions (after T21)
 - T24 · done · sonnet · best buyer in roubles (Mechanic, Jaeger, Ragman, Therapist; Peacekeeper pool too small), checked against the raw feed; 222 tests
 - T25 · todo · opus + Gil (tiers) · prefer well-known items (after T17, T18, T21)
