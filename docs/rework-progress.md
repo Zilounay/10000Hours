@@ -11,17 +11,17 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T6 · done · sonnet · web/public client; two tabs checked: same question, countdown, shared percentages
 - T7 · done · haiku · web.yml; deployed to 10000hours.meme (old Azure A record 51.12.73.245 deleted with Gil's OK); page and live vote checked
 - T8 · done · sonnet · README, catalog docs, Azure workflow removed, curl smoke checks passed; Gil: browser/phone checks + delete the Azure App Service
-- T10 · todo · Gil + coordinator · production acceptance
-- T11 · done · sonnet · publishing safety: upload order, empty catalog, no backfill; 34 tests pass (live run checked after the final deploy)
+- T10 · todo · Gil + coordinator · checked live in a browser: hour change, prefetch at minute 55, return after 75 s frozen, reveal without percentages. Left: Gil's two-device and phone lock checks; no scheduled "Rounds" run has started yet (05:17 UTC on 2026-12-14 was missed), check the 17:17 one
+- T11 · done · sonnet · publishing safety: upload order, empty catalog, no backfill; 34 tests pass (live run green)
 - T12 · done · sonnet · WikiSkippedPages table + PageSkipRules; second sync offers 0 of the 54 pages; 177 tests
 - T13 · done · opus · ping after 30 s of silence, a dead connection is replaced within about 40 s, a reconnected player counts once, late alarms keep the votes; 109 web tests, tried through a silent proxy
-- T14 · done · haiku · actions on Node.js 24, approved install scripts, keep-alive step, .idea/ ignored; the live runs are checked at the release
+- T14 · done · haiku · actions on Node.js 24, approved install scripts, keep-alive step, .idea/ ignored; both live runs green, no deprecation warning
 - T15 · done · Gil · Azure completely stopped by Gil (2026-12-14, before T10; confirmed by Gil, not checked in the portal by the coordinator)
-- T16 · todo · coordinator · remove Azure leftovers (GitHub secrets deleted 2026-12-14; left: asuid DNS record, app registration, local branches)
+- T16 · done · coordinator · asuid DNS record and the merged local rework branches deleted (2026-12-14); "Rounds" green afterwards. Luna-Review kept
 - T17 · done · sonnet · inventory tile for 4348 items, wiki icon 268, render 146, one (page 44985) has a dead tile link; FeedItemMatcher shared with the prices; 110 tests
 - T18 · done · sonnet · 246 key pages + 10 by name + 20 maps excluded, also those already in the catalog; 206 tests
-- T19 · done · haiku · question ID with copy, red ✗ on a wrong choice, countdown label only at the reveal, `question <id>` command; 437 + 29 tests. A successful copy is checked live at the release
-- T20 · done · sonnet · report form, `POST /report`, `ReportLimiter` Durable Object (migration v2), issue forms; 79 web tests. At the release: create the labels `question-problem` and `feedback`, send one real report and close it
+- T19 · done · haiku · question ID with copy, red ✗ on a wrong choice, countdown label only at the reveal, `question <id>` command; 437 + 29 tests. copying checked live
+- T20 · done · sonnet · report form, `POST /report`, `ReportLimiter` Durable Object (migration v2), issue forms; 79 web tests. labels created, one real report sent from production and closed (issue 2), the filled-in GitHub form checked
 - T21 · done · opus · weights in appsettings, one source per category in Questions/Sources, spread and no repeats, `stats` command, new `category` field in the hour file; 76 tests
 - T22 · done · sonnet · capacity from the feed (FeedStatTable), wiki as fallback, variants merged; secure containers share the turns of the cases; 257 tests
 - T23 · done · sonnet · 506 quests from the feed (FeedQuests), six kinds, checked against the raw feed over 15 days; 303 tests
@@ -31,4 +31,6 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T27 · done · sonnet · wording rules, itemName above the picture, no level, no accuracy, bleed names; 43 + 29 tests, 24 h export clean (phone width checked with T19)
 - T28 · done · sonnet · CaliberFamilies table, nearest five of the family, caliber removed from the name, tile short names stored (FeedShortName); 168 tests
 
-Next: T10, then T11, T27, T21, T17, T28, T12, T18, T24, T22, T23, T26, T25, T19, T20, T13, T14, T16. Gil decided the weights in T21 (2026-12-14); no open questions.
+Release (2026-12-14): the full review is done, main is pushed, "Web" and "Rounds" are green. The hours from 09:00 UTC that day were replaced by hand with the new questions (allowed by Gil, see "Key rules").
+
+Next: Gil corrects the item tiers (popularity-overrides.json) and does the phone checks of T10.
