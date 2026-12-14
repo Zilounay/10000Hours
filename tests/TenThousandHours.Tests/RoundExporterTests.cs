@@ -100,6 +100,43 @@ public sealed class RoundExporterTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_changed_image_gets_a_new_address_and_keeps_its_file_name()
+    {
+        var hour = new DateTime(2026, 12, 14, 6, 0, 0, DateTimeKind.Utc);
+        var before = await ExportImagePathsAsync("before", hour);
+        foreach (var file in Directory.GetFiles(ImageDir))
+        {
+            // Same length: only the content tells the pictures apart.
+            var id = byte.Parse(Path.GetFileNameWithoutExtension(file), System.Globalization.CultureInfo.InvariantCulture);
+            await File.WriteAllBytesAsync(file, [9, 9, 9, id], TestContext.Current.CancellationToken);
+        }
+
+        var after = await ExportImagePathsAsync("after", hour);
+
+        Assert.NotEmpty(before);
+        Assert.Equal(before.Select(path => path.Split('?')[0]), after.Select(path => path.Split('?')[0]));
+        Assert.All(before.Zip(after), pair => Assert.NotEqual(pair.First, pair.Second));
+        Assert.All(after, path =>
+        {
+            Assert.Matches(@"^images/\d+\.png\?v=[0-9a-f]{8}$", path);
+            Assert.True(File.Exists(Path.Combine(_root, "after", path.Split('?')[0])));
+        });
+    }
+
+    private async Task<string[]> ExportImagePathsAsync(string name, DateTime hour)
+    {
+        await ExportAsync(name, hour, hour.AddHours(1));
+        var path = Path.Combine(_root, name, "rounds", "escape-from-tarkov", RoundExporter.HourFileName(hour));
+        var file = RoundExporter.ParseHourFile(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken))!;
+        return file.Rounds
+            .SelectMany(round => (round.Answers ?? []).Select(answer => answer.Image).Append(round.Image))
+            .OfType<string>()
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    [Fact]
     public async Task Output_is_byte_identical_across_runs_and_existing_hours_are_not_rewritten()
     {
         var from = new DateTime(2026, 12, 14, 6, 0, 0, DateTimeKind.Utc);
