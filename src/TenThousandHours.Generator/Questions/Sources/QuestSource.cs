@@ -304,21 +304,14 @@ internal sealed class QuestSource : IQuestionSource
                 QuestionAnswers.Shuffle(preferred, random);
                 QuestionAnswers.Shuffle(rest, random);
 
-                var picked = new List<QuizItem>();
-                var seen = new HashSet<string> { QuestText.BaseName(correct.Name) };
-                foreach (var candidate in preferred.Concat(rest))
-                {
-                    if (seen.Add(QuestText.BaseName(candidate.Name)))
-                    {
-                        picked.Add(candidate);
-                        if (picked.Count == 3)
-                        {
-                            break;
-                        }
-                    }
-                }
-
-                return picked.Count < 3
+                // One item per name without its bracket, and then mostly items that players know.
+                var ordered = preferred
+                    .Concat(rest)
+                    .DistinctBy(item => QuestText.BaseName(item.Name))
+                    .Where(item => QuestText.BaseName(item.Name) != QuestText.BaseName(correct.Name))
+                    .ToArray();
+                var picked = AnswerPicker.Fill([correct], [ordered, ordered, ordered], item => item);
+                return picked is null
                     ? null
                     : Create(
                         $"Which of these is a reward for the quest \"{entry.Name}\"?",

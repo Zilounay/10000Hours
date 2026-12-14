@@ -61,26 +61,20 @@ internal sealed class ArmorSource : IQuestionSource
                 QuestionAnswers.Shuffle(alike, random);
                 QuestionAnswers.Shuffle(others, random);
 
-                RicochetEntry[] options;
-                RicochetEntry correct;
-                if (random.Next(2) == 0 && alike.Length >= 2 && others.Length >= 1)
-                {
-                    correct = others[0];
-                    options = [correct, entry, .. alike.Take(2)];
-                }
-                else if (others.Length >= 3)
-                {
-                    correct = entry;
-                    options = [correct, .. others.Take(3)];
-                }
-                else
+                var isOddOneOut = random.Next(2) != 0;
+                var picked = isOddOneOut
+                    ? null
+                    : AnswerPicker.Fill([entry], [others, alike, alike], option => option.Item);
+                var correct = picked is null ? entry : picked[0];
+                picked ??= AnswerPicker.Fill([entry], [others, others, others], option => option.Item);
+                if (picked is null)
                 {
                     return null;
                 }
 
                 return QuestionAnswers.BetweenItems(
                     $"Which helmet has a {correct.Chance} ricochet chance?",
-                    options,
+                    [entry, .. picked],
                     correct,
                     option => option.Item,
                     option => $"Ricochet chance: {option.Chance}",
