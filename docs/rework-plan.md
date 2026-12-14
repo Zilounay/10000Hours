@@ -204,8 +204,13 @@ Not now. When scores arrive: hour files drop `correct`; the pipeline posts the a
 
 ## Follow-up tickets (after the T0–T8 rework)
 
-Order: T10 first (it gates the Azure shutdown). Then the code tickets, one at a time because several edit the same files: T17, T12, T18, T19, T20, T11, T13, T14. Fixed dependencies: T18 needs T12, and T20 needs T19. Then T15, then T16.
-T17–T20 come from Gil's first test of the live site (2026-12-14).
+Order: T10 first (it gates the Azure shutdown). Then the code tickets, one at a time because several edit the same files: T11, T21, T17, T12, T18, T24, T22, T23, T25, T19, T20, T13, T14. Then T15, then T16.
+
+- Fixed dependencies: T18 needs T12; T20 needs T19; T22 and T24 need T17 and T21; T23 needs T21; T25 needs T17, T18 and T21.
+- T11 comes first because it stops a broken generator from publishing hours that can never be replaced, and T21–T25 change the generator a lot. T21 is next because it fixes the biggest complaint (65% money questions).
+- T17–T20 come from Gil's first test of the live site, T21–T25 from the second (both 2026-12-14).
+- Steps for Gil: confirm the weights before T21 starts (otherwise the proposal is used), check the tiers in T25, and create the token in T20.
+
 The "Key rules" above still apply, including: a published hour file is never replaced.
 
 ### T10 — Production acceptance (coordinator + [Gil])
@@ -280,7 +285,7 @@ Confirm each deletion with Gil. It cannot be undone, and it ends the quick way b
 
 **Image source, first match wins:**
 
-1. **Tarkov.dev `gridImageLink`** from `regular/items`, which `sync` already downloads for prices. This is the inventory tile from the game: coloured background and short name. Match on `GameItemId`, then on the page title in `wikiLink` (some wiki `node` IDs are outdated). Covers 4,361 items.
+1. **Tarkov.dev `gridImageLink`** from `regular/items`, which `sync` already downloads for prices. This is the inventory tile from the game: coloured background and short name. Match on `GameItemId`, then on the page title in `wikiLink` (some wiki `node` IDs are outdated). Covers 4,361 items. Put this matching in one shared class and use it for the prices too: T22, T24 and T25 reuse it.
    - **Weapons:** use the tile of `properties.defaultPreset` when there is one. The weapon's own tile shows it without its default parts.
 2. **The wiki infobox `icon` field.** Weapons have no such field. Their icon is a nameless parameter: `|Glock17 icon.png     (Icon is hidden on purpose, placed here for accessibility)`. Covers 256 of the remaining 402 items.
 3. **The wiki infobox `image` field** (the 3D render), for the last 146.
@@ -343,3 +348,149 @@ Same approach as Yeetle's Report form: see `feedback()` in `../../Yeetle/server/
 - **[Gil]** Create a fine-grained token: only the `10000Hours` repository, only **Issues: Read and write**. Then run `npx wrangler secret put GITHUB_TOKEN` in `/web` and paste it there, never in the chat. It expires after at most a year: note the date in the README.
 
 - **Done when:** vitest covers validation, both limits, mentions and a GitHub failure (with GitHub faked); one real report from production creates a correct issue, which is then closed; and the fallback link opens a filled-in form. Add `POST /report` to "Data contracts".
+
+## Question rework (T21–T25)
+
+From Gil's second round of feedback (2026-12-14). Measured on the 4,320 questions published for that day:
+
+| | Share |
+|---|---|
+| Money | 64.7% (a trader sells 42.7%, a trader buys 22.0%) |
+| Quests | 0% (938 quests are imported, but no question uses them) |
+| Ammo damage and penetration | 0.9% |
+| Ergonomics and recoil of grips, stocks and muzzle devices | 1.7% |
+| Slots | 0.4% |
+
+**Cause:** there is no balance rule. The generator picks one (category, stat, context) group at random, and every trader × loyalty level × currency is its own group, so prices win by number.
+
+All five tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change its output only for future hours; published hours stay as they are, so Gil sees a change up to 24 h after the first "Rounds" run that includes it.
+
+### T21 — Question categories with weights (model: Opus)
+
+**1. A fixed loop instead of a random pick.** Each category has a weight. One cycle contains each category exactly that many times, then the cycle repeats.
+
+- The weights live in `appsettings.json` (`Questions:Weights`), so changing them needs no code. A weight of 0 turns a category off.
+- `slot = round % (sum of weights)`. Everything must still follow from the round number and the catalog alone: no stored state.
+- Spread a category over the cycle instead of asking it in one block (Q S A Q S M, not Q Q S S A M).
+- Keep the sum a divisor of 180, so every hour has exactly the same mix. Refuse to start on an unknown category name, a negative weight or a sum of 0. Log a warning if the sum does not divide 180.
+
+**Weights — proposal, [Gil] confirms or changes.** Sum 20: one cycle lasts 6 min 40 s.
+
+| Key | Questions | Today | Weight | Per hour |
+|---|---|---|---|---|
+| `ammo` | Damage and penetration | 0.9% | 4 | 36 |
+| `parts` | Ergonomics and recoil: foregrips, pistol grips, stocks, muzzle devices | 1.7% | 3 | 27 |
+| `quests` | Quests (T23) | 0% | 3 | 27 |
+| `slots` | Slots inside backpacks, rigs, armored rigs and cases (T22) | 0.4% | 2 | 18 |
+| `weapons` | Weapon ergonomics, rate of fire, range | 2.8% with grenades | 2 | 18 |
+| `armor` | Armor class, durability, ricochet | 3.4% | 2 | 18 |
+| `trader-buys` | What a trader pays you (T24) | 22.0% | 1 | 9 |
+| `trader-sells` | What a trader charges you | 42.7% | 1 | 9 |
+| `caliber` | Caliber of weapons and magazines | 7.5% | 1 | 9 |
+| `supplies` | Meds, food and grenades: use time, uses, fuze time | 1.0% without grenades | 1 | 9 |
+| `ammo-other` | Velocity, armor damage, bleed chance, fragmentation | 4.8% | 0 | 0 |
+| `weight` | Item weight | 3.7% | 0 | 0 |
+| `loot-xp` | Loot XP | 2.6% | 0 | 0 |
+| `parts-other` | Heat, accuracy, magazine capacity and load modifier, refresh rate, zeroing… | about 6% | 0 | 0 |
+
+- Until T22 and T23 are merged, `slots` uses the few questions that exist today and `quests` is skipped: leave a category without a question source out of the cycle and log it once.
+- If a category cannot make a question for its slot, try the others in a seeded order. Write `null` only when all fail.
+
+**2. The category comes from the item's type, not its name.** The wiki's `type` stat is reliable; the current name patterns drop every pistol grip and mix stocks, magazines and mounts into "gear".
+
+- `parts` covers the types Foregrip (41 items), Pistol grip (112), Stock (245), Chassis (15), Flash hider/muzzle brake (167), Suppressor (84) and Muzzle adapter (57). All other part types go to `parts-other`.
+- Compare only items of the same type (a stock with stocks), and group assault rifles, SMGs, pistols and so on separately.
+- Which stats a category may ask is an explicit list. It replaces `ExcludedStatKeys`, so an unknown wiki field (`checkaccuracy`, `mods`, `penalties`, all live today) can never become a question.
+- **Never ask about the recoil of ammunition**, in any category.
+- Do not ask the recoil of a part whose value is 0.
+
+**3. Variety inside a category.**
+
+- The same equal rotation applies to the kinds within a category: `ammo` alternates damage and penetration; `parts` alternates ergonomics and recoil, and the four part groups.
+- Walk through a seeded shuffle of the pool instead of drawing at random, so an item is not the subject again before the rest of its pool has been used.
+- No identical question twice in one hour file.
+
+**4. Wording.** Name the type, and make recoil unambiguous (its values are negative): "Which foregrip reduces recoil the most?", "Which stock has the highest ergonomics?".
+
+- Extend `sample` with `--category <key>`, and add a `stats` command that prints the count per category for an exported folder.
+- Update the "Questions" section of `docs/catalog-data.md`.
+- **Done when:** tests cover the exact count per cycle and per hour, the spread, the fallback, invalid weights, determinism, every part type, and no ammo recoil over 24 hours; and the coordinator shows Gil the `stats` output of a 24-hour export and 10 samples per category.
+
+### T22 — Slot questions (model: Sonnet, after T17 and T21)
+
+"How many slots does X have?" and "Which backpack has the most slots?". This means the space **inside** the item, not the cells it takes in the stash.
+
+- **Why it hardly happens today:** the parser only reads "20 Slots" (rigs). Backpacks and secure containers say `4x5 grid (20 slots)`, and cases only mention it in their effect text.
+- **Source:** `properties.capacity` in Tarkov.dev's `regular/items`, which `sync` already downloads. It covers 47 backpacks, 102 rigs and 43 containers of the catalog. Store it as a stat `capacity_slots`, with T17's item matching. If the feed has no value, parse the wiki text.
+- Groups, never mixed in one comparison: backpacks, chest rigs, armored chest rigs, cases and secure containers.
+- Wrong answers for "How many slots" are capacities that exist in the same group, close to the right one.
+- Colour variants are one item here (Camelbak Tri-Zip in Foliage and MultiCam): never two in one question.
+- When the name or the picture shows the answer, skip the item.
+- **Done when:** tests cover the three wiki formats, the feed value winning over the wiki, the groups and the variants; and the coordinator checks 20 samples against the wiki.
+
+### T23 — Quest questions (model: Sonnet, after T21)
+
+- **Source:** Tarkov.dev's `regular/tasks` and `regular/tasks_en`, synced like the prices. It holds the 506 quests that are in the game now. The wiki list has 938, with 441 that are not in the feed (old events, Arena and renamed quests), so never ask about a quest that is only on the wiki.
+- **Leave out Ref's quests** (Arena) and quests whose text has no English translation.
+- Kinds, rotated equally:
+
+| Question | Answers |
+|---|---|
+| Which trader gives the quest "X"? | 4 traders |
+| Which quest asks you to "objective"? | 4 quests, of the same trader when possible |
+| What do you have to do in "X"? | 4 objectives |
+| On which map is "X"? | 4 maps (258 quests have one) |
+| Which quest do you unlock by finishing "X"? | 4 quests of the same trader |
+| Which of these is a reward for "X"? | 4 items, with images |
+
+- **Do not give the answer away:** skip the pair when the question contains the answer (a trader, map or quest name inside the objective). Skip optional objectives, and "Hand over the found item" and others too vague to identify a quest: an objective must belong to one quest only.
+- **Only one right answer.** When a quest is available from two traders, has several maps or opens several quests, the other right ones may not appear as wrong answers.
+- Keep objectives to about 90 characters and check the longest on a phone width.
+- T18 bans questions about key and map *items*. An objective that mentions a key is fine; a key as a reward answer is not.
+- A failed quest download keeps the stored quests, as with prices.
+- **Done when:** tests cover each kind, the leak rule, the single right answer, a wiki-only quest and Ref; and the coordinator shows Gil 30 samples.
+
+### T24 — Ask about the trader who pays the most (model: Sonnet, after T17 and T21)
+
+Applies to `trader-buys` only: "Which item does X pay the most for?" and "How much can you sell Y to X for?".
+
+- **Trader choice:** for each item, the trader with the highest offer in roubles. A question uses four items that share the same best trader and are of the same type. That trader is the one in the question.
+- **Never Ref, Fence, Prapor or Skier.** Remove them before looking for the highest offer. They are 46% of these questions today.
+- **Dollar rate: the game's own value, 123 ₽**, which is `priceRUB` in the feed. Store it next to the price; do not hard-code the rate.
+  - Do not use 168 ₽, what Peacekeeper charges to buy a dollar. With that rate Peacekeeper becomes the "best" buyer of 2,041 gun parts and Mechanic of only 117. With 123 the result matches the game: Mechanic for gun parts, Jaeger, Ragman and Therapist for the rest.
+  - Consequence: Peacekeeper is the best buyer of only 6 items, so he practically disappears from this category. He stays in `trader-sells`.
+- A question still shows the price in the currency the trader pays.
+- Rotate the traders equally, or Mechanic (2,061 items) would take over.
+- `trader-sells` keeps all its traders: their stock is what makes it interesting. Rotate trader and loyalty level there too.
+- **Done when:** tests cover the conversion, the four excluded traders, the shared best trader and a tie; and an export of 24 hours contains no `trader-buys` question with an excluded trader or with a better offer elsewhere.
+
+### T25 — Prefer well-known items (model: Opus + [Gil], after T17, T18, T21)
+
+Four unknown items in one question are boring. One next to known items is fine.
+
+**1. Types that are never used** as subject or answer: quest items, notes, audio tapes, posters, weapon camouflage, armbands, vanity helmet mods, extraction intel, BattlePass documents and all loot containers (about 600 items). Put the list next to T18's rule.
+
+**2. A popularity score per item**, from data in the feeds (`regular/items`, `tasks`, `barters`, `crafts`, `hideout`):
+
+- number of flea market offers (`lastOfferCount`);
+- number of quests, barters, crafts and hideout levels that use it;
+- number of weapon presets that contain it;
+- whether a trader sells it.
+
+A prototype ranks well within a type: M4A1, M855A1, M80, RK-1 and Graphics card at the top; `.50 BMG M903 SLAP` and `SR-3M polymer foregrip` at the bottom. Two things it taught:
+
+- **One score across all types is too lenient.** It calls "FAL original handguard" known, and finds only 5% of today's comparisons without a known item. Rank within the type, and make a type count too (a rifle is better known than a gas block).
+- Match items as in T17 (game ID, then page title). Otherwise HK 416A5, SCAR-L and AUG A3 score 0.
+
+Split the items into **known**, **familiar** and **obscure**. Store the tier in the catalog. Smooth it or add a margin, so an item does not change tier at every sync because of its offer count.
+
+**3. Rules**
+
+- Four items as answers: at least 2 known, at most 1 obscure.
+- One item as the subject: known or familiar; obscure in about 1 of 15 questions.
+- If a pool cannot satisfy this, relax it step by step instead of making no question.
+- Never two colour variants of the same item in one question (reuse T22's rule).
+
+**4. [Gil] calibrates.** `popularity-overrides.json` in the repo forces a tier for an item or a name pattern, and always wins. The coordinator gives Gil a page with about 120 items (image, name, proposed tier), mostly near the borders; Gil corrects the tiers. Corrections go into the file, and a pattern in them goes into the score.
+
+- **Done when:** tests cover the score, the rules, the relaxing and the overrides; Gil has checked the page; and an export of 24 hours has no question with 4 obscure items and prints the share with at least 2 known ones.

@@ -22,3 +22,10 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T18 · todo · sonnet · remove keys and maps (after T12)
 - T19 · todo · haiku · question ID, red wrong answer, countdown label
 - T20 · todo · sonnet + Gil (token) · "Report issue" form → GitHub issue (after T19)
+- T21 · todo · opus + Gil (weights) · question categories with weights, part types, no ammo recoil
+- T22 · todo · sonnet · slot questions for backpacks, rigs and cases (after T17, T21)
+- T23 · todo · sonnet · quest questions (after T21)
+- T24 · todo · sonnet · trader-buys questions use the best-paying trader (after T17, T21)
+- T25 · todo · opus + Gil (tiers) · prefer well-known items (after T17, T18, T21)
+
+Next: T10, then T11, T21, T17, T12, T18, T24, T22, T23, T25, T19, T20, T13, T14, T15, T16. Open questions for Gil: the weights table in T21.
