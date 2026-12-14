@@ -10,7 +10,7 @@ using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-const string usage = "Usage: dotnet run -- <import|sync|prices|quests|images|sample [count] [--category <key>]|stats <dir>|export --out <dir> [--from <utc hour>] [--until <utc hour>] [--manifest <path or url>]>";
+const string usage = "Usage: dotnet run -- <import|sync|prices|quests|popularity|images|sample [count] [--category <key>]|stats <dir>|export --out <dir> [--from <utc hour>] [--until <utc hour>] [--manifest <path or url>]>";
 
 if (args.Length == 0 || !IsKnownCommand(args[0]))
 {
@@ -63,6 +63,9 @@ builder.Services.AddSingleton<WikiCatalogApiClient>();
 builder.Services.AddSingleton<TarkovTraderPriceSyncClient>();
 builder.Services.AddSingleton<TarkovQuestSyncClient>();
 builder.Services.AddSingleton<WikiCatalogImporter>();
+builder.Services.AddSingleton(_ => PopularityOverrides.Load(
+    Path.Combine(builder.Environment.ContentRootPath, PopularityOverrides.FileName)));
+builder.Services.AddSingleton<PopularitySync>();
 builder.Services.AddSingleton(_ => QuestionWeights.FromConfiguration(builder.Configuration));
 builder.Services.AddSingleton<QuizQuestionGenerator>();
 builder.Services.AddSingleton<CatalogSyncJob>();
@@ -106,6 +109,9 @@ try
         case "quests":
             await job.SyncQuestsOnlyAsync(CancellationToken.None);
             break;
+        case "popularity":
+            await job.SyncPopularityOnlyAsync(CancellationToken.None);
+            break;
         case "images":
             await job.SyncImagesAsync(CancellationToken.None);
             break;
@@ -120,7 +126,7 @@ catch (Exception exception)
 }
 
 static bool IsKnownCommand(string value) =>
-    value is "import" or "sync" or "prices" or "quests" or "images" or "sample" or "stats" or "export";
+    value is "import" or "sync" or "prices" or "quests" or "popularity" or "images" or "sample" or "stats" or "export";
 
 static async Task RunExportAsync(IServiceProvider services, IConfiguration configuration, string contentRoot)
 {

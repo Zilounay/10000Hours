@@ -9,6 +9,7 @@ public sealed class CatalogSyncJob(
     WikiCatalogImporter catalogImporter,
     TarkovTraderPriceSyncClient traderPriceSyncClient,
     TarkovQuestSyncClient questSyncClient,
+    PopularitySync popularitySync,
     ItemImageSync imageSync,
     IDbContextFactory<CatalogDbContext> dbContextFactory,
     ILogger<CatalogSyncJob> logger)
@@ -17,6 +18,7 @@ public sealed class CatalogSyncJob(
     {
         await catalogImporter.ImportInitialCatalogAsync(cancellationToken);
         await SyncQuestsAsync(cancellationToken);
+        await SyncPopularityAsync(cancellationToken);
         await imageSync.SyncAsync(cancellationToken);
     }
 
@@ -34,6 +36,7 @@ public sealed class CatalogSyncJob(
         await catalogImporter.DiscoverAndImportNewPagesAsync(cancellationToken);
         await traderPriceSyncClient.SyncPricesAsync(cancellationToken);
         await SyncQuestsAsync(cancellationToken);
+        await SyncPopularityAsync(cancellationToken);
         await imageSync.SyncAsync(cancellationToken);
         HttpRequestCounter.Log(logger);
     }
@@ -52,8 +55,26 @@ public sealed class CatalogSyncJob(
     /// The quest feed is a separate download: when it fails, a warning is logged, the stored quests stay, and prices,
     /// images and everything else still sync.
     /// </summary>
-    internal static async Task TrySyncQuestsAsync(
+    internal static Task TrySyncQuestsAsync(
         Func<CancellationToken, Task> sync,
+        ILogger logger,
+        CancellationToken cancellationToken) =>
+        TryAsync(sync, "The quest feed could not be synchronized; the stored quests stay as they are.", logger, cancellationToken);
+
+    private Task SyncPopularityAsync(CancellationToken cancellationToken) =>
+        TrySyncPopularityAsync(popularitySync.SyncAsync, logger, cancellationToken);
+
+    /// <summary>The same for the popularity tiers: a failed or empty feed keeps the stored ones.</summary>
+    internal static Task TrySyncPopularityAsync(
+        Func<CancellationToken, Task> sync,
+        ILogger logger,
+        CancellationToken cancellationToken) =>
+        TryAsync(sync, "The popularity tiers could not be synchronized; the stored ones stay as they are.", logger, cancellationToken);
+
+    // An HTTP timeout is an OperationCanceledException too, so this asks the token and not the exception type.
+    private static async Task TryAsync(
+        Func<CancellationToken, Task> sync,
+        string warning,
         ILogger logger,
         CancellationToken cancellationToken)
     {
@@ -63,13 +84,17 @@ public sealed class CatalogSyncJob(
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning(exception, "The quest feed could not be synchronized; the stored quests stay as they are.");
+            logger.LogWarning(exception, "{Warning}", warning);
         }
     }
 
     /// <summary>Refreshes the quests only. Unlike in a sync, a failure is an error here: it is all this command does.</summary>
     public Task SyncQuestsOnlyAsync(CancellationToken cancellationToken) =>
         questSyncClient.SyncQuestsAsync(cancellationToken);
+
+    /// <summary>Refreshes the popularity tiers only, for example after a change of popularity-overrides.json.</summary>
+    public Task SyncPopularityOnlyAsync(CancellationToken cancellationToken) =>
+        popularitySync.SyncAsync(cancellationToken);
 
     public Task SyncPricesAsync(CancellationToken cancellationToken) =>
         traderPriceSyncClient.SyncPricesAsync(cancellationToken);
