@@ -31,6 +31,17 @@ namespace TenThousandHours.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("ImageFilesRevisionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ImageSource")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ImageSourceFile")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ImageSourceUrl")
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
@@ -55,6 +66,14 @@ namespace TenThousandHours.Data.Migrations
 
                     b.Property<string>("ShortName")
                         .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WikiIconFile")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WikiImageFile")
+                        .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
                     b.HasKey("PageId");

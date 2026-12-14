@@ -12,8 +12,10 @@ public sealed record WikiPageContent(
     string Title,
     long RevisionId,
     DateTimeOffset RevisionAtUtc,
-    string Wikitext,
-    string? ImageUrl);
+    string Wikitext);
+
+/// <summary>Where a wiki file can be downloaded. <c>Url</c> is already a 256-pixel thumbnail when the file is wider.</summary>
+public sealed record WikiFileUrl(string FileName, string Url);
 
 public sealed class WikiCatalogApiClient(
     IHttpClientFactory httpClientFactory,
@@ -107,11 +109,9 @@ public sealed class WikiCatalogApiClient(
         var query = new Dictionary<string, string>
         {
             ["action"] = "query",
-            ["prop"] = "revisions|pageimages",
+            ["prop"] = "revisions",
             ["rvprop"] = "ids|timestamp|content",
             ["rvslots"] = "main",
-            ["piprop"] = "thumbnail",
-            ["pithumbsize"] = "256",
             ["pageids"] = string.Join("|", pageIds),
             ["format"] = "json"
         };
@@ -153,24 +153,122 @@ public sealed class WikiCatalogApiClient(
                 continue;
             }
 
-            string? imageUrl = null;
-            if (value.TryGetProperty("thumbnail", out var thumbnail)
-                && thumbnail.TryGetProperty("source", out var source))
-            {
-                imageUrl = source.GetString();
-            }
-
             pages.Add(new WikiPageContent(
                 pageId,
                 namespaceId,
                 title,
                 revisionId,
                 revisionAtUtc,
-                wikitext,
-                imageUrl));
+                wikitext));
         }
 
         return pages;
+    }
+
+    /// <summary>
+    /// Resolves wiki file names (like "Glock17 icon.png") to download URLs with one imageinfo request per up to 50
+    /// files. Files wider than 256 pixels come as a 256-pixel thumbnail. Files the wiki does not have are missing from
+    /// the result.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, WikiFileUrl>> GetFileUrlsAsync(
+        IReadOnlyCollection<string> fileNames,
+        CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<string, WikiFileUrl>(StringComparer.OrdinalIgnoreCase);
+        var names = fileNames
+            .Select(name => name.Replace('_', ' ').Trim())
+            .Where(name => name.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        foreach (var batch in names.Chunk(50))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var query = new Dictionary<string, string>
+            {
+                ["action"] = "query",
+                ["prop"] = "imageinfo",
+                ["iiprop"] = "url|size",
+                ["iiurlwidth"] = "256",
+                ["titles"] = string.Join("|", batch.Select(name => $"File:{name}")),
+                ["redirects"] = "1",
+                ["format"] = "json"
+            };
+
+            using var document = await GetJsonAsync(query, cancellationToken);
+            ThrowOnApiError(document.RootElement);
+            if (!document.RootElement.TryGetProperty("query", out var queryElement))
+            {
+                continue;
+            }
+
+            // "File:A_b.png" is normalized to "File:A b.png", and a redirect points to another title. Map every
+            // title in the answer back to the name that was asked for.
+            var asked = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var name in batch)
+            {
+                asked[$"File:{name}"] = name;
+            }
+
+            foreach (var listName in new[] { "normalized", "redirects" })
+            {
+                if (!queryElement.TryGetProperty(listName, out var mappings)
+                    || mappings.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                foreach (var mapping in mappings.EnumerateArray())
+                {
+                    if (mapping.TryGetProperty("from", out var from)
+                        && mapping.TryGetProperty("to", out var to)
+                        && from.GetString() is { } fromTitle
+                        && to.GetString() is { } toTitle
+                        && asked.TryGetValue(fromTitle, out var original))
+                    {
+                        asked[toTitle] = original;
+                    }
+                }
+            }
+
+            if (!queryElement.TryGetProperty("pages", out var pages))
+            {
+                continue;
+            }
+
+            foreach (var page in pages.EnumerateObject())
+            {
+                var value = page.Value;
+                if (!value.TryGetProperty("title", out var titleElement)
+                    || titleElement.GetString() is not { } title
+                    || !asked.TryGetValue(title, out var name)
+                    || !value.TryGetProperty("imageinfo", out var infos)
+                    || infos.ValueKind != JsonValueKind.Array
+                    || infos.GetArrayLength() == 0)
+                {
+                    continue;
+                }
+
+                var info = infos[0];
+                var url = info.TryGetProperty("url", out var urlElement) ? urlElement.GetString() : null;
+                if (info.TryGetProperty("thumburl", out var thumbElement)
+                    && thumbElement.GetString() is { Length: > 0 } thumbUrl
+                    && info.TryGetProperty("width", out var widthElement)
+                    && widthElement.TryGetInt32(out var width)
+                    && width > 256)
+                {
+                    url = thumbUrl;
+                }
+
+                if (!string.IsNullOrWhiteSpace(url))
+                {
+                    result[name] = new WikiFileUrl(name, url);
+                }
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken);
+        }
+
+        return result;
     }
 
     private async Task<JsonDocument> GetJsonAsync(

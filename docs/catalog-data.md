@@ -2,7 +2,7 @@
 
 ## Storage
 
-SQLite lives at `src/TenThousandHours.Generator/App_Data/10000Hours.db` by default (override with `Catalog:DatabasePath`). Item images are downloaded as 256-pixel thumbnails under `App_Data/images` (next to the database); the database stores each item's source image URL and a relative storage key, not the image bytes.
+SQLite lives at `src/TenThousandHours.Generator/App_Data/10000Hours.db` by default (override with `Catalog:DatabasePath`). Item images are downloaded under `App_Data/images` (next to the database) as `{pageId}.{ext}`; the database stores each item's source image URL, where it came from (`ImageSource`) and a relative storage key, not the image bytes. See "Item images" below.
 
 - `WikiSourcePages` uses the MediaWiki page ID as its stable key and tracks the imported revision, latest pending revision, and content hash.
 - `CatalogItems` stores an item's name, item category, Tarkov game-item ID, image references, and requirements. The game-item ID links Wiki pages to the price feed without fuzzy name matching.
@@ -23,7 +23,7 @@ From the `src/TenThousandHours.Generator` folder, run:
 dotnet run -- import
 ```
 
-This command discovers item categories (including nested subcategories), weapons, ammunition, weapon mods, gear, medical supplies, food, armor, and quests through the Tarkov Wiki MediaWiki API. It imports page IDs, revisions, source URLs, infobox statistics and requirements, quest descriptions/objectives/rewards, and item images. It exits when the import completes. Run `dotnet run -- sync` to refresh an existing catalog (it runs the import instead when the database is empty). Importing again refreshes the discovered pages and is safe to repeat.
+This command discovers item categories (including nested subcategories), weapons, ammunition, weapon mods, gear, medical supplies, food, armor, and quests through the Tarkov Wiki MediaWiki API. It imports page IDs, revisions, source URLs, infobox statistics and requirements, and quest descriptions/objectives/rewards. Item images are chosen and downloaded by the image step that follows (below). It exits when the import completes. Run `dotnet run -- sync` to refresh an existing catalog (it runs the import instead when the database is empty). Importing again refreshes the discovered pages and is safe to repeat.
 
 The importer retains each page's revision ID, source URL, and original statistic text. Values that cannot be parsed as a single number remain text rather than being guessed. Numeric values are normalized for recognized units such as item weight. Images retain their source URL and are stored separately from SQLite. Verify the wiki's current content and image license before redistributing imported data or assets.
 
@@ -76,7 +76,31 @@ Trader questions never show the loyalty level: all levels of a trader (per curre
 
 The source is the Tarkov Wiki's MediaWiki API. The initial import creates one `WikiSourcePages` row for each successfully parsed item or quest page, recording its page ID, revision ID, timestamp, and canonical URL.
 
-Trader offers come from Tarkov.dev's public JSON data: [`regular/items`](https://json.tarkov.dev/regular/items) provides `sellToTrader` offers (what a trader pays the player) and `buyFromTrader` offers (what the player pays a trader), while [`regular/traders_en`](https://json.tarkov.dev/regular/traders_en) maps trader IDs to English names. Prices are matched using the Wiki infobox `node` ID and Tarkov.dev item ID. The source currency is retained (for example, Peacekeeper prices are shown in USD); converted RUB values are used only when the source currency amount is unavailable. Purchase offers retain their minimum trader level. What Ref pays is never asked. Each successful sync replaces the stored trader-offer rows as one database transaction; an unavailable or malformed feed does not erase the previous prices. The initial Wiki import and daily update both refresh prices. To refresh prices without re-importing the Wiki, run:
+## Item images
+
+Every item shows the icon it has in the game. The first source that exists wins, and the database keeps which one in `CatalogItems.ImageSource`:
+
+| `ImageSource` | What | Where from |
+|---|---|---|
+| `tile` | The inventory tile: coloured background and short name | Tarkov.dev `gridImageLink` of the matching feed item |
+| `preset-tile` | The same for weapons: the tile of `properties.defaultPreset`, which shows the weapon with its default parts | Tarkov.dev |
+| `icon` | The inventory icon from the wiki. Weapons have no `icon` field; their icon is a nameless parameter of the infobox (`\|Glock17 icon.png     (Icon is hidden on purpose, ...)`) | The infobox, then `prop=imageinfo` for the URL |
+| `image` | The 3D render | The infobox `image` field |
+| none | No image. The wiki's automatic `pageimages` guess is never used (it gave reticle pictures for scopes and unrelated pictures for 580 items) | |
+
+The file name (`ImageStorageKey`) follows the real type of the download, so it can change from one sync to the next (`images/123.png` to `images/123.webp`). The old local file of that page is deleted only after the new one is saved and stored in the database. Hours that are already published keep pointing at the old names in R2; nothing is ever deleted there.
+
+**Matching with the feed.** `FeedItemMatcher` (one class, also used for the prices, and by every question source that needs the feed item of a catalog item or the other way round) matches on the game item ID first (a page that covers several variants lists several IDs; the first one in the feed wins), then on the page title taken from `wikiLink` (URL-decoded, underscores to spaces). A title that several feed items share is skipped as ambiguous. Weapon presets are separate feed entries that share the weapon's wiki page; they are never matched, so prices come from the base item. When two catalog items want one feed item, the match is one to one: the item whose title is also the feed's title wins, then an active item, then the lowest page ID.
+
+**Refresh.** `sync` (and `import`, and the `images` command alone) compares the wanted source of every active item with the stored one and downloads only what differs or is missing. A second sync with nothing new downloads nothing and asks the wiki nothing. For items without a tile the infobox file names are stored (`WikiIconFile`, `WikiImageFile`, read at `ImageFilesRevisionId`); a database from before this change has them filled in once by reading those pages (50 per request), and a changed wiki page refreshes them through the normal import. A failed download keeps the old file and URL, and the next sync retries it. An unavailable or empty feed changes nothing, and an item that has a tile never falls back to the wiki.
+
+**Switching to the plain drawing.** Tarkov.dev has the same drawing without the background and short name: `image512pxLink` (`https://assets.tarkov.dev/{id}-512.webp`, about 20-110 KB) and `image8xLink` (`-8x.webp`, up to about 640 KB). They are not used now. The tile URL is chosen in one place (`ItemImageSync.WantedFor`, with a comment); change it there.
+
+**Display.** A tile is 64 px per inventory cell (1x1 up to about 6x2 or more). `app.css` gives the picture slots a fixed size (no jump while loading), keeps the proportions and shows a picture at twice its natural size at most (`app.js` sets the width after the load), smaller where the slot is too small.
+
+## Prices
+
+Trader offers come from Tarkov.dev's public JSON data: [`regular/items`](https://json.tarkov.dev/regular/items) provides `sellToTrader` offers (what a trader pays the player) and `buyFromTrader` offers (what the player pays a trader), while [`regular/traders_en`](https://json.tarkov.dev/regular/traders_en) maps trader IDs to English names. Prices are matched with `FeedItemMatcher` (wiki infobox `node` ID and Tarkov.dev item ID, then the page title; see "Item images"). The source currency is retained (for example, Peacekeeper prices are shown in USD); converted RUB values are used only when the source currency amount is unavailable. Purchase offers retain their minimum trader level. What Ref pays is never asked. Each successful sync replaces the stored trader-offer rows as one database transaction; an unavailable or malformed feed does not erase the previous prices. The initial Wiki import and daily update both refresh prices. To refresh prices without re-importing the Wiki, run:
 
 ```powershell
 dotnet run -- prices
@@ -84,7 +108,7 @@ dotnet run -- prices
 
 Run the Wiki import once after updating to populate game-item IDs before using the price-only command.
 
-The `Rounds` GitHub workflow runs `sync` and then `export` twice a day. `sync` queries the global Recent Changes API from the last successful scan (with a small overlap), follows API continuation tokens, and compares changed page IDs with tracked source pages. Changed pages are fetched and re-parsed, a category scan discovers and imports new pages, and the trader prices are refreshed. Published hours never change, so a catalog update shows up in the hours exported after it.
+The `Rounds` GitHub workflow runs `sync` and then `export` twice a day. `sync` queries the global Recent Changes API from the last successful scan (with a small overlap), follows API continuation tokens, and compares changed page IDs with tracked source pages. Changed pages are fetched and re-parsed, a category scan discovers and imports new pages, the trader prices are refreshed, and then the item images. Published hours never change, so a catalog update shows up in the hours exported after it.
 
 A change to a wiki template can affect rendered pages without changing the page's own revision; template dependency tracking is not currently implemented.
 

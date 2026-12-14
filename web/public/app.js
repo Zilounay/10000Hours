@@ -58,7 +58,12 @@ function setImage(slot, path) {
   const image = new Image();
   image.alt = "";
   slot.classList.add("loading");
-  image.onload = image.onerror = () => {
+  image.onload = () => {
+    // Never larger than twice the natural size; the CSS max-width and max-height keep it inside the slot.
+    image.style.width = `${image.naturalWidth * 2}px`;
+    if (image.parentNode === slot) slot.classList.remove("loading");
+  };
+  image.onerror = () => {
     if (image.parentNode === slot) slot.classList.remove("loading");
   };
   image.src = dataUrl(path);

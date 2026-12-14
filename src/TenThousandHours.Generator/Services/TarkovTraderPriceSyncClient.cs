@@ -8,11 +8,11 @@ namespace TenThousandHours.Services;
 
 public sealed class TarkovTraderPriceSyncClient(
     IHttpClientFactory httpClientFactory,
+    TarkovFeedSource feedSource,
     IDbContextFactory<CatalogDbContext> dbContextFactory,
     QuizQuestionGenerator questionGenerator,
     ILogger<TarkovTraderPriceSyncClient> logger)
 {
-    private const string ItemsEndpoint = "regular/items";
     private const string TradersEndpoint = "regular/traders_en";
     private const string PriceSourceUrl = "https://json.tarkov.dev/regular/items";
     private const string TraderSellPriceStatKey = "vendor_price";
@@ -21,15 +21,14 @@ public sealed class TarkovTraderPriceSyncClient(
     public async Task SyncPricesAsync(CancellationToken cancellationToken)
     {
         var client = httpClientFactory.CreateClient("tarkov-price-data");
-        var itemsTask = GetJsonAsync(client, ItemsEndpoint, cancellationToken);
+        var itemsTask = feedSource.GetItemsAsync(cancellationToken);
         var tradersTask = GetJsonAsync(client, TradersEndpoint, cancellationToken);
         await Task.WhenAll(itemsTask, tradersTask);
 
-        using var itemsDocument = await itemsTask;
+        var feed = await itemsTask;
         using var tradersDocument = await tradersTask;
-        var itemsElement = GetDataElement(itemsDocument.RootElement, "items");
         var traderNames = ReadTraderNames(GetDataRoot(tradersDocument.RootElement));
-        if (itemsElement.EnumerateObject().MoveNext() is false || traderNames.Count == 0)
+        if (feed.Count == 0 || traderNames.Count == 0)
         {
             throw new InvalidDataException("The Tarkov price source returned an empty items or traders dataset.");
         }
@@ -37,13 +36,9 @@ public sealed class TarkovTraderPriceSyncClient(
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var catalogItems = await dbContext.CatalogItems
             .AsNoTracking()
-            .Where(item => item.GameItemId != null)
-            .Select(item => new { item.PageId, item.GameItemId })
+            .Select(item => new CatalogItemRef(item.PageId, item.GameItemId, item.Name, item.IsActive))
             .ToListAsync(cancellationToken);
-        var itemPageIdsByGameId = catalogItems
-            .GroupBy(item => item.GameItemId!, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.First().PageId, StringComparer.OrdinalIgnoreCase);
-        if (itemPageIdsByGameId.Count == 0)
+        if (catalogItems.All(item => string.IsNullOrWhiteSpace(item.GameItemId)))
         {
             throw new InvalidOperationException(
                 "No Tarkov Wiki items have a game item ID yet. Run the import command (dotnet run -- import) before syncing prices.");
@@ -51,16 +46,21 @@ public sealed class TarkovTraderPriceSyncClient(
 
         var updatedAt = DateTimeOffset.UtcNow;
         var pricesByItemAndOffer = new Dictionary<(long ItemPageId, string StatKey, string ContextKey), ItemStat>();
-        foreach (var itemProperty in itemsElement.EnumerateObject())
+        // Prices come from the base item: presets are never matched (see FeedItemMatcher).
+        var matcher = FeedItemMatcher.Create(feed, catalogItems);
+        logger.LogInformation(
+            "Matched {Matched} of {Total} catalog items to the price feed ({Lost} lost to another item, {Ambiguous} ambiguous titles).",
+            matcher.MatchedCount, catalogItems.Count, matcher.LostToAnotherItem, matcher.AmbiguousTitles);
+        foreach (var feedItem in feed.Items)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!itemPageIdsByGameId.TryGetValue(itemProperty.Name, out var itemPageId))
+            if (matcher.PageIdFor(feedItem.Id) is not { } itemPageId)
             {
                 continue;
             }
 
             AddOffers(
-                itemProperty.Value,
+                feedItem.Json,
                 "sellToTrader",
                 TraderSellPriceStatKey,
                 "sell-to-trader",
@@ -69,7 +69,7 @@ public sealed class TarkovTraderPriceSyncClient(
                 updatedAt,
                 pricesByItemAndOffer);
             AddOffers(
-                itemProperty.Value,
+                feedItem.Json,
                 "buyFromTrader",
                 TraderBuyPriceStatKey,
                 "buy-from-trader",
@@ -247,19 +247,6 @@ public sealed class TarkovTraderPriceSyncClient(
         }
 
         return data;
-    }
-
-    private static JsonElement GetDataElement(JsonElement root, string propertyName)
-    {
-        var data = GetDataRoot(root);
-        if (!data.TryGetProperty(propertyName, out var result)
-            || result.ValueKind != JsonValueKind.Object)
-        {
-            throw new InvalidDataException(
-                $"The Tarkov price source response is missing the data.{propertyName} object.");
-        }
-
-        return result;
     }
 
     private static Dictionary<string, string> ReadTraderNames(JsonElement traders)

@@ -15,7 +15,11 @@ public sealed record ParsedStat(
 public sealed record ParsedInfobox(
     string TemplateName,
     IReadOnlyDictionary<string, string> Fields,
-    IReadOnlyList<ParsedStat> Stats);
+    IReadOnlyList<ParsedStat> Stats,
+    IReadOnlyList<string>? UnnamedValues = null);
+
+/// <summary>The image file names of an item's infobox. Either can be null.</summary>
+public sealed record InfoboxImageFiles(string? Icon, string? Image);
 
 public static partial class WikiCatalogParser
 {
@@ -55,7 +59,8 @@ public static partial class WikiCatalogParser
                 return null;
             }
 
-            var fields = ParseTemplateFields(wikitext[(start + 2)..(end - 2)]);
+            var unnamed = new List<string>();
+            var fields = ParseTemplateFields(wikitext[(start + 2)..(end - 2)], unnamed);
             var stats = new List<ParsedStat>();
 
             foreach (var (fieldName, rawValue) in fields)
@@ -83,7 +88,7 @@ public static partial class WikiCatalogParser
                     numericValue is null ? value : null));
             }
 
-            return new ParsedInfobox(templateName, fields, stats);
+            return new ParsedInfobox(templateName, fields, stats, unnamed);
         }
 
         return null;
@@ -147,7 +152,57 @@ public static partial class WikiCatalogParser
         };
     }
 
-    private static Dictionary<string, string> ParseTemplateFields(string templateBody)
+    /// <summary>
+    /// The inventory icon and the 3D render of an item. Items have <c>|icon = X.png</c>. Weapons hide the icon in a
+    /// nameless parameter: <c>|Glock17 icon.png     (Icon is hidden on purpose, placed here for accessibility)</c>.
+    /// </summary>
+    public static InfoboxImageFiles ReadImageFiles(ParsedInfobox infobox)
+    {
+        string? icon = null;
+        if (infobox.Fields.TryGetValue("icon", out var iconField))
+        {
+            icon = ToImageFileName(iconField);
+        }
+
+        if (icon is null && infobox.UnnamedValues is { } unnamed)
+        {
+            icon = unnamed.Select(ToImageFileName).FirstOrDefault(name => name is not null);
+        }
+
+        var image = infobox.Fields.TryGetValue("image", out var imageField) ? ToImageFileName(imageField) : null;
+        return new InfoboxImageFiles(icon, image);
+    }
+
+    /// <summary>Turns a field value into a bare file name ("X.png"), or null when it is not an image file.</summary>
+    public static string? ToImageFileName(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var value = HtmlCommentRegex().Replace(raw, string.Empty).Trim();
+        if (value.StartsWith("[[", StringComparison.Ordinal))
+        {
+            value = value[2..];
+            var pipe = value.IndexOf('|');
+            var close = value.IndexOf("]]", StringComparison.Ordinal);
+            value = value[..(pipe >= 0 ? pipe : close >= 0 ? close : value.Length)];
+        }
+
+        value = FilePrefixRegex().Replace(value.Trim(), string.Empty);
+        // A trailing note such as "(Icon is hidden on purpose, placed here for accessibility)".
+        var match = ImageFileRegex().Match(value);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var name = match.Groups[1].Value.Replace('_', ' ').Trim();
+        return name.Length == 0 ? null : name;
+    }
+
+    private static Dictionary<string, string> ParseTemplateFields(string templateBody, List<string> unnamedValues)
     {
         var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var parameterStart = templateBody.IndexOf('|');
@@ -194,20 +249,25 @@ public static partial class WikiCatalogParser
                 && templateDepth == 0
                 && linkDepth == 0)
             {
-                AddField(fields, templateBody[segmentStart..index]);
+                AddField(fields, templateBody[segmentStart..index], unnamedValues);
                 segmentStart = index + 1;
             }
         }
 
-        AddField(fields, templateBody[segmentStart..]);
+        AddField(fields, templateBody[segmentStart..], unnamedValues);
         return fields;
     }
 
-    private static void AddField(Dictionary<string, string> fields, string parameter)
+    private static void AddField(Dictionary<string, string> fields, string parameter, List<string> unnamedValues)
     {
         var equalsIndex = parameter.IndexOf('=');
         if (equalsIndex <= 0)
         {
+            if (parameter.Trim().Length > 0)
+            {
+                unnamedValues.Add(parameter.Trim());
+            }
+
             return;
         }
 
@@ -310,6 +370,15 @@ public static partial class WikiCatalogParser
     private static bool StartsWith(string text, int index, string value) =>
         index + value.Length <= text.Length
         && text.AsSpan(index, value.Length).SequenceEqual(value.AsSpan());
+
+    [GeneratedRegex(@"<!--.*?-->", RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex HtmlCommentRegex();
+
+    [GeneratedRegex(@"^(?:file|image)\s*:\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FilePrefixRegex();
+
+    [GeneratedRegex(@"^(.+?\.(?:png|jpe?g|webp|gif|svg))(?:\s|\(|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ImageFileRegex();
 
     [GeneratedRegex(@"<br\s*/?\s*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BreakTagRegex();
