@@ -19,6 +19,9 @@ internal sealed class FakeWeb : HttpMessageHandler, IHttpClientFactory
 
     public string FeedJson { get; set; } = Feed(("unrelated", "Something else", ["mods"], null));
     public bool FeedFails { get; set; }
+
+    /// <summary>The English file of the feed: "{id} ShortName" keys.</summary>
+    public string ItemsEnglishJson { get; set; } = """{"data":{}}""";
     public HashSet<string> FailingUrls { get; } = [];
     public List<string> Requests { get; } = [];
 
@@ -59,6 +62,11 @@ internal sealed class FakeWeb : HttpMessageHandler, IHttpClientFactory
         if (FailingUrls.Contains(url))
         {
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+
+        if (url.StartsWith("https://json.tarkov.dev/regular/items_en", StringComparison.Ordinal))
+        {
+            return Task.FromResult(Json(ItemsEnglishJson));
         }
 
         if (url.StartsWith("https://json.tarkov.dev/regular/items", StringComparison.Ordinal))
@@ -203,6 +211,24 @@ public sealed class ItemImageTests : IAsyncLifetime
         Assert.True(HasFile($"{item.PageId}.webp"));
         Assert.Equal(0, result.PageRequests);
         Assert.Equal(0, _web.WikiApiRequests);
+    }
+
+    [Fact]
+    public async Task The_short_name_printed_on_the_tile_is_stored_and_follows_the_feed()
+    {
+        var matched = AddItem("Bolt", "aaa");
+        var unmatched = AddItem("Nothing", "zzz");
+        _web.FeedJson = FakeWeb.Feed(Entry("aaa", "Bolt"));
+        _web.ItemsEnglishJson = """{"data":{"aaa ShortName":"BLT 7.62","aaa Name":"Bolt","zzz ShortName":"ZZ"}}""";
+        await _catalog.SaveAsync(CancellationToken.None);
+
+        await CreateSync().SyncAsync(CancellationToken.None);
+        Assert.Equal("BLT 7.62", (await ReloadAsync(matched.PageId)).FeedShortName);
+        Assert.Null((await ReloadAsync(unmatched.PageId)).FeedShortName);
+
+        _web.ItemsEnglishJson = """{"data":{"aaa ShortName":"BLT"}}""";
+        await CreateSync().SyncAsync(CancellationToken.None);
+        Assert.Equal("BLT", (await ReloadAsync(matched.PageId)).FeedShortName);
     }
 
     [Fact]

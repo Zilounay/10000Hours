@@ -21,6 +21,9 @@ public sealed class CatalogItem
     public WikiSourcePage SourcePage { get; set; } = null!;
     public string Name { get; set; } = string.Empty;
     public string? ShortName { get; set; }
+
+    /// <summary>The short name of the matching Tarkov.dev feed item: the text printed on the inventory tile. Filled by the image sync.</summary>
+    public string? FeedShortName { get; set; }
     public bool IsActive { get; set; } = true;
     public string CategoryKey { get; set; } = string.Empty;
     public string? GameItemId { get; set; }

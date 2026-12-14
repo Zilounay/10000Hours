@@ -53,7 +53,7 @@ Items are grouped by the wiki's `type` stat, never by name, and only items of on
 | `parts-other` | Ergonomics and recoil of the other parts, heat, magazine capacity and load speed, refresh rate, zeroing. Off |
 | `armor` | Armor class (for vests and armored rigs: of the default plates), durability, ricochet chance of helmets |
 | `weapons` | Ergonomics, rate of fire (automatic guns only), effective range |
-| `caliber` | Caliber of weapons and magazines |
+| `caliber` | Caliber of weapons and magazines (see "Caliber questions") |
 | `slots` | Slots of chest rigs and armored chest rigs |
 | `supplies` | Use time of food and meds, fuze time and contusion radius of grenades |
 | `weight`, `loot-xp` | Any item type |
@@ -61,6 +61,14 @@ Items are grouped by the wiki's `type` stat, never by name, and only items of on
 | `quests` | No source yet |
 
 A type with fewer than 3 different values of a stat gives no value question, and with fewer than 4 no comparison. Never asked: the recoil of ammunition, accuracy, and items whose name shows the value ("30-round magazine" for a capacity of 30).
+
+### Caliber questions
+
+The table of calibers is in one place, `Questions/CaliberFamilies.cs`: five families (pistol and SMG, assault rifle, large rifle, shotgun, launcher), each in order of bullet size, with the aliases of every caliber ("12ga", "9x18PM", ".338 LM", "40mm"...). The right answer is the first caliber of the item, written as in the table. The three wrong answers are picked from the five calibers of the same family that are nearest in the list (the larger one first on a tie), after taking out the other calibers the item accepts ("5.56x45mm NATO, .300 Blackout"). The family follows from the caliber, not from the weapon type, and answers never come from another family. `16/70` is in the shotgun family only as a wrong answer. Calibers are compared regardless of spelling (spaces, "mm", upper case, aliases); an alias that two calibers share ("40mm") is not guessed. A caliber that is not in the table (the toy gun's `20x1mm`, or one new in the game) is never asked or offered and is logged once per run.
+
+The name above the picture has the caliber and all its aliases taken out. An item is left out of the pool when an alias is part of a longer word in its name ("AK-308", "NL545"), when the removal leaves a broken name, when its tile short name shows the caliber ("PMAG 7.62", "UMP 45"), or when the family cannot supply 3 wrong answers.
+
+The tile short name is `CatalogItems.FeedShortName`, filled by the image sync from the feed item that matched the item (`ItemImageSync`). The items feed only holds the translation key ("{id} ShortName"), so the sync also reads `regular/items_en` (about 2 MB). The wiki `ShortName` is not used for this: the wiki has none for any weapon or magazine. Until the next sync fills it, no item is skipped for its short name.
 
 ### Wording
 

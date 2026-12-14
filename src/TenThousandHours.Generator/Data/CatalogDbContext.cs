@@ -28,6 +28,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             entity.HasKey(item => item.PageId);
             entity.Property(item => item.Name).HasMaxLength(300);
             entity.Property(item => item.ShortName).HasMaxLength(300);
+            entity.Property(item => item.FeedShortName).HasMaxLength(300);
             entity.Property(item => item.IsActive).HasDefaultValue(true);
             entity.Property(item => item.CategoryKey).HasMaxLength(100);
             entity.Property(item => item.GameItemId).HasMaxLength(100);
