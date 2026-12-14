@@ -49,6 +49,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             entity.Property(item => item.ImageSourceFile).HasMaxLength(500);
             entity.Property(item => item.WikiIconFile).HasMaxLength(500);
             entity.Property(item => item.WikiImageFile).HasMaxLength(500);
+            entity.Property(item => item.PopularityTier).HasConversion<string>().HasMaxLength(20);
             entity.HasOne(item => item.SourcePage)
                 .WithOne()
                 .HasForeignKey<CatalogItem>(item => item.PageId)

@@ -117,7 +117,8 @@ internal sealed class CaliberSource : IQuestionSource
                     .Append(new AnswerOption(new QuizAnswerOption(entry.Answer.Name), true))
                     .ToList();
                 return QuestionAnswers.AboutItem("What caliber is this?", entry.Item, entry.Name, answers, random);
-            });
+            },
+            entry => entry.Item);
 
     private static string CleanCaliber(string value) =>
         ItemNames.CollapseSpaces(WikiCatalogParser.CleanMarkup(value).Replace('×', 'x'));

@@ -5,7 +5,7 @@ namespace TenThousandHours.Questions;
 /// <summary>
 /// Turns a category's running counter (its "turn") into a question: the groups rotate equally, then the kinds
 /// within a group, and each kind walks its shuffled pool. An item is therefore not the subject of a kind again
-/// before the rest of that pool has been used.
+/// before the rest of that pool has been used (<see cref="PoolWalk"/>: obscure items have turns of their own).
 /// </summary>
 internal sealed class QuestionRotation
 {
@@ -79,13 +79,10 @@ internal sealed class QuestionRotation
         Func<GeneratedQuizQuestion, bool> accept)
     {
         var kind = kinds[kindIndex];
-        // Kinds often share their subjects. Spread over the pool, they do not ask about the same item in a row.
-        var start = (long)kind.PoolSize * kindIndex / kinds.Count;
         var attempts = Math.Min(kind.PoolSize, MaxAttemptsPerKind);
         for (var attempt = firstAttempt; attempt <= attempts; attempt++)
         {
-            var jump = attempt == 0 ? 0 : kind.PoolSize / 2 + attempt;
-            var question = kind.Ask((int)((start + step + jump) % kind.PoolSize), random);
+            var question = kind.Ask(kind.SubjectAt(step, attempt, kindIndex, kinds.Count), random);
             if (question is not null && accept(question))
             {
                 return question;

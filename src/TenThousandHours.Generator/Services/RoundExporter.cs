@@ -41,6 +41,22 @@ public sealed class EmptyCatalogException(string message) : Exception(message);
 
 public sealed record ExportResult(int HoursWritten, int HoursSkipped, int ImagesCopied, DateTime? CoveredUntilUtc);
 
+/// <summary>How well known the items are in the questions with four items as answers.</summary>
+internal sealed record AnswerMix(int Questions, int AtLeastTwoKnown, int FourObscure)
+{
+    public static AnswerMix Count(IEnumerable<GeneratedQuizQuestion?> questions, Func<long, PopularityTier?> tierOf)
+    {
+        var answers = questions
+            .Where(question => question is not null && question.Answers.All(answer => answer.ItemPageId is not null))
+            .Select(question => question!.Answers.Select(answer => tierOf(answer.ItemPageId!.Value)).ToArray())
+            .ToArray();
+        return new AnswerMix(
+            answers.Length,
+            answers.Count(tiers => tiers.Count(tier => tier == PopularityTier.Known) >= 2),
+            answers.Count(tiers => tiers.All(tier => tier == PopularityTier.Obscure)));
+    }
+}
+
 /// <summary>
 /// Writes the static hour files, images and manifest described in the "Data contracts" section of the rework plan.
 /// </summary>
@@ -239,7 +255,30 @@ public sealed class RoundExporter(
         logger.LogInformation(
             "Exported {Written} hour(s), skipped {Skipped} existing, copied {Images} image(s). Covered until {End}.",
             hoursWritten, hoursSkipped, imagesCopied, FormatUtc(end));
+        await LogAnswerMixAsync(pending.SelectMany(hour => hour.Questions), cancellationToken);
         return new ExportResult(hoursWritten, hoursSkipped, imagesCopied, end);
+    }
+
+    /// <summary>Says how many of the questions with four items as answers show items that players know (T25).</summary>
+    private async Task LogAnswerMixAsync(
+        IEnumerable<GeneratedQuizQuestion?> questions,
+        CancellationToken cancellationToken)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var tiers = await dbContext.CatalogItems
+            .AsNoTracking()
+            .ToDictionaryAsync(item => item.PageId, item => item.PopularityTier, cancellationToken);
+        var mix = AnswerMix.Count(questions, pageId => tiers.GetValueOrDefault(pageId));
+        if (mix.Questions == 0)
+        {
+            return;
+        }
+
+        logger.LogInformation(
+            "{Count} question(s) with four items as answers: {Share} with at least 2 known items, {Obscure} with four obscure ones.",
+            mix.Questions,
+            FormattableString.Invariant($"{100.0 * mix.AtLeastTwoKnown / mix.Questions:0.0}%"),
+            mix.FourObscure);
     }
 
     /// <summary>Maps page id to its "images/{pageId}.{ext}" path, only for images that exist on disk.</summary>

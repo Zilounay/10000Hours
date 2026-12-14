@@ -32,9 +32,14 @@ internal static class SupplyKinds
             item => item.Key,
             (subject, random) =>
             {
-                var wrong = others.ToList();
-                QuestionAnswers.Shuffle(wrong, random);
-                var options = wrong.Take(3).Prepend(subject).Select(item => new Choice(item)).ToArray();
+                var candidates = others.ToList();
+                QuestionAnswers.Shuffle(candidates, random);
+                if (AnswerPicker.Fill([subject], [candidates, candidates, candidates], item => item) is not { } wrong)
+                {
+                    return null;
+                }
+
+                var options = wrong.Prepend(subject).Select(item => new Choice(item)).ToArray();
                 var right = options[0];
                 return QuestionAnswers.BetweenItems(
                     question, options, right, choice => choice.Item, choice => detail(choice.Item), random);
@@ -85,7 +90,8 @@ internal static class SupplyKinds
                     ItemNames.GetDisplayName(subject.Name, subject.ShortName, null),
                     answers,
                     random);
-            });
+            },
+            item => item);
     }
 
     private static HashSet<string> Relevant(QuizItem item) =>
@@ -117,9 +123,15 @@ internal static class SupplyKinds
             subject => subject.Injector.Item.Key + ":" + subject.Effect.Family,
             (subject, random) =>
             {
-                var wrong = Others(injectors, subject.Effect.Family).ToList();
-                QuestionAnswers.Shuffle(wrong, random);
-                var options = wrong.Take(3).Prepend(subject.Injector).ToArray();
+                var candidates = Others(injectors, subject.Effect.Family).ToList();
+                QuestionAnswers.Shuffle(candidates, random);
+                if (AnswerPicker.Fill(
+                    [subject.Injector], [candidates, candidates, candidates], injector => injector.Item) is not { } wrong)
+                {
+                    return null;
+                }
+
+                var options = wrong.Prepend(subject.Injector).ToArray();
                 return QuestionAnswers.BetweenItems(
                     $"Which injector {subject.Effect.Phrase}?",
                     options,
@@ -182,7 +194,8 @@ internal static class SupplyKinds
                     DisplayName(injector),
                     answers,
                     random);
-            });
+            },
+            injector => injector.Item);
     }
 
     /// <summary>The injectors with nothing of this family (the chance-based cocktails are never offered).</summary>

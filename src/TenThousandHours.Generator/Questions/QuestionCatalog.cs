@@ -1,10 +1,12 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using TenThousandHours.Data;
+using TenThousandHours.Services;
 
 namespace TenThousandHours.Questions;
 
 /// <summary>An active catalog item with its stats (by stat key).</summary>
+/// <param name="Tier">How well known it is. Familiar until the first popularity sync.</param>
 public sealed record QuizItem(
     long PageId,
     string Name,
@@ -13,8 +15,12 @@ public sealed record QuizItem(
     bool HasImage,
     IReadOnlyDictionary<string, double> Numbers,
     IReadOnlyDictionary<string, string> Texts,
-    string? FeedShortName = null)
+    string? FeedShortName = null,
+    PopularityTier Tier = PopularityTier.Familiar)
 {
+    /// <summary>The same for all colour variants of an item: two of them never share a question.</summary>
+    public string VariantKey { get; } = ItemVariants.GetVariantKey(Name);
+
     /// <summary>The page id, as the key for <see cref="QuestionKind.Create{T}"/>.</summary>
     public string Key => PageId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -67,7 +73,10 @@ public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyLis
     private const string TraderPaysStatKey = "vendor_price";
     private const string TraderChargesStatKey = "trader_buy_price";
 
-    /// <summary>Items without a type (ammo packs) are left out: nothing can be compared or named by type.</summary>
+    /// <summary>
+    /// Items without a type (ammo packs) are left out: nothing can be compared or named by type. So are the types that
+    /// are never used (posters, armbands...): see <see cref="PageSkipRules.NeverUsedTypes"/>.
+    /// </summary>
     public static async Task<QuestionCatalog> LoadAsync(IDbContextFactory<CatalogDbContext> dbContextFactory)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync();
@@ -93,7 +102,15 @@ public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyLis
             .AsNoTracking()
             .Where(item => item.IsActive)
             .OrderBy(item => item.PageId)
-            .Select(item => new { item.PageId, item.Name, item.ShortName, item.FeedShortName, HasImage = item.ImageStorageKey != null })
+            .Select(item => new
+            {
+                item.PageId,
+                item.Name,
+                item.ShortName,
+                item.FeedShortName,
+                HasImage = item.ImageStorageKey != null,
+                item.PopularityTier
+            })
             .ToListAsync();
         var items = new List<QuizItem>(rows.Count);
         foreach (var row in rows)
@@ -113,10 +130,11 @@ public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyLis
                 }
             }
 
-            if (texts.TryGetValue("type", out var type))
+            if (texts.TryGetValue("type", out var type) && !PageSkipRules.IsNeverUsedType(type))
             {
                 items.Add(new QuizItem(
-                    row.PageId, row.Name, row.ShortName, ItemTypes.Normalize(type), row.HasImage, numbers, texts, row.FeedShortName));
+                    row.PageId, row.Name, row.ShortName, ItemTypes.Normalize(type), row.HasImage, numbers, texts, row.FeedShortName,
+                    row.PopularityTier ?? PopularityTier.Familiar));
             }
         }
 

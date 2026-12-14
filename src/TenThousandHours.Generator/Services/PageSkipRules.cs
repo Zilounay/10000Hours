@@ -47,8 +47,40 @@ public static partial class PageSkipRules
     /// <summary>The infobox templates whose item pages are always skipped. Put new templates here.</summary>
     public static readonly string[] ExcludedTemplates = [KeyTemplate];
 
-    // T25: the list of item types that are never used (quest items, notes, audio tapes, ...) goes here, next to the
-    // key and map rules, as one more list of templates or title words.
+    /// <summary>
+    /// Item types (the infobox <c>type</c>) that are never the subject or an answer of a question (T25), besides the
+    /// loot containers (<see cref="LootContainerSuffix"/>). Compared as a whole, case-insensitive.
+    /// <para>
+    /// Unlike keys and maps these pages are not skipped: they stay in the catalog, and <c>QuestionCatalog</c> leaves
+    /// them out when it loads. The type is a stored stat that a wiki edit can change, so the filter always follows the
+    /// stored value: a change of this list or of a page needs no new <see cref="Version"/>, no download of 600 pages and
+    /// no skip record, and it works on a database made by older code. Every question source reads that one catalog, so
+    /// no source can forget the rule.
+    /// </para>
+    /// </summary>
+    public static readonly string[] NeverUsedTypes =
+    [
+        "Quest item",
+        "Note",
+        "Audio tape",
+        "Poster",
+        "Weapon camouflage",
+        "Armband",
+        "Vanity helmet mod",
+        "Extraction intel",
+        "BattlePass documents"
+    ];
+
+    /// <summary>
+    /// All loot containers end like this: "Loot Container", "Reward Loot Container", "Event Reward Loot Container",
+    /// "Pickupable Loot Container"... The type "Container" (item cases) and "Secure container" do not, and are used.
+    /// </summary>
+    private const string LootContainerSuffix = "loot container";
+
+    /// <summary>Whether items of this type never appear in a question.</summary>
+    public static bool IsNeverUsedType(string type) =>
+        NeverUsedTypes.Contains(type.Trim(), StringComparer.OrdinalIgnoreCase)
+        || type.Trim().EndsWith(LootContainerSuffix, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Pages named like a key or map that are something else. Compared with the whole title, case-insensitive.</summary>
     public static readonly string[] NameExceptions =

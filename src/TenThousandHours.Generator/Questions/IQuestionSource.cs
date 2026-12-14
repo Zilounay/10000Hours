@@ -1,4 +1,5 @@
 using System.Text;
+using TenThousandHours.Data;
 
 namespace TenThousandHours.Questions;
 
@@ -23,28 +24,34 @@ public sealed record QuestionGroup(string Name, IReadOnlyList<QuestionKind> Kind
 /// </summary>
 public sealed class QuestionKind
 {
+    private readonly PoolWalk _walk;
     private readonly Func<int, Random, GeneratedQuizQuestion?> _ask;
 
-    private QuestionKind(string name, int poolSize, Func<int, Random, GeneratedQuizQuestion?> ask)
+    private QuestionKind(string name, PoolWalk walk, Func<int, Random, GeneratedQuizQuestion?> ask)
     {
         Name = name;
-        PoolSize = poolSize;
+        _walk = walk;
         _ask = ask;
     }
 
     public string Name { get; }
 
-    public int PoolSize { get; }
+    public int PoolSize => _walk.Size;
 
     /// <param name="name">For tests and debugging.</param>
     /// <param name="pool">Everything this kind can ask about. Filter out here what can never be asked.</param>
     /// <param name="key">A stable, unique key per subject, such as the page id.</param>
     /// <param name="ask">Makes the question. It may only use the subject and the given random numbers.</param>
+    /// <param name="aboutItem">
+    /// For a question about one item: that item. Obscure ones then come up rarely (see <see cref="PoolWalk"/>). Leave it
+    /// out when the answers are the items: <see cref="AnswerPicker"/> puts known ones next to an obscure subject.
+    /// </param>
     public static QuestionKind Create<T>(
         string name,
         IEnumerable<T> pool,
         Func<T, string> key,
-        Func<T, Random, GeneratedQuizQuestion?> ask)
+        Func<T, Random, GeneratedQuizQuestion?> ask,
+        Func<T, QuizItem>? aboutItem = null)
     {
         var subjects = pool
             .Select(subject => (Subject: subject, Key: key(subject)))
@@ -52,10 +59,22 @@ public sealed class QuestionKind
             .ThenBy(entry => entry.Key, StringComparer.Ordinal)
             .Select(entry => entry.Subject)
             .ToArray();
-        return new QuestionKind(name, subjects.Length, (index, random) => ask(subjects[index], random));
+        var obscure = aboutItem is null ? [] : subjects.Where(subject => aboutItem(subject).Tier == PopularityTier.Obscure).ToArray();
+        var walk = new PoolWalk(subjects.Length - obscure.Length, obscure.Length);
+        if (!walk.IsPlain)
+        {
+            // Both parts keep the shuffled order.
+            subjects = [.. subjects.Where(subject => aboutItem!(subject).Tier != PopularityTier.Obscure), .. obscure];
+        }
+
+        return new QuestionKind(name, walk, (index, random) => ask(subjects[index], random));
     }
 
-    internal GeneratedQuizQuestion? Ask(int index, Random random) => _ask(index, random);
+    /// <summary>Which subject a turn is about; see <see cref="PoolWalk.SubjectAt"/> for the numbers.</summary>
+    internal int SubjectAt(long step, int attempt, int kindIndex, int kindCount) =>
+        _walk.SubjectAt(step, attempt, kindIndex, kindCount);
+
+    internal GeneratedQuizQuestion? Ask(int subject, Random random) => _ask(subject, random);
 
     // FNV-1a with a final mix, so that neighbouring page ids end up far apart. string.GetHashCode differs per run.
     private static ulong Hash(string value)

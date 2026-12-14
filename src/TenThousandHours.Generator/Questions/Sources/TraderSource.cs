@@ -81,9 +81,12 @@ internal sealed class TraderSource(string category, bool playerBuys) : IQuestion
 
     private QuestionGroup CreateGroup(string trader, TraderOffer[] offers)
     {
-        var comparable = offers
-            .GroupBy(offer => (offer.Item.Type, offer.Currency))
-            .Where(group => group.Select(offer => offer.Price).Distinct().Count() >= MinPricesToCompare)
+        var comparable = AnswerPicker.WithoutObscurePools<IGrouping<(string Type, string Currency), TraderOffer>, TraderOffer>(
+                offers
+                    .GroupBy(offer => (offer.Item.Type, offer.Currency))
+                    .Where(group => group.Select(offer => offer.Price).Distinct().Count() >= MinPricesToCompare),
+                offer => offer.Item,
+                offer => offer.Price)
             .ToDictionary(group => group.Key, group => group.ToArray());
         var comparisonSubjects = comparable.Values.SelectMany(pool => pool).ToArray();
         if (!playerBuys && comparisonSubjects.Length < MinBestBuyerPool)
@@ -94,7 +97,7 @@ internal sealed class TraderSource(string category, bool playerBuys) : IQuestion
         return new QuestionGroup(
             trader,
             [
-                QuestionKind.Create($"{trader}: price", offers, GetKey, CreateValueQuestion),
+                QuestionKind.Create($"{trader}: price", offers, GetKey, CreateValueQuestion, offer => offer.Item),
                 QuestionKind.Create(
                     $"{trader}: compare",
                     comparisonSubjects,
@@ -126,7 +129,7 @@ internal sealed class TraderSource(string category, bool playerBuys) : IQuestion
 
     private GeneratedQuizQuestion? CreateComparison(TraderOffer offer, TraderOffer[] pool, Random random)
     {
-        var options = QuestionAnswers.PickComparison(offer, pool, option => option.Price, random);
+        var options = QuestionAnswers.PickComparison(offer, pool, option => option.Price, option => option.Item, random);
         if (options is null)
         {
             return null;

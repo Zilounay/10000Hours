@@ -19,7 +19,7 @@ public sealed class TarkovQuestSyncClient(
     QuizQuestionGenerator questionGenerator,
     ILogger<TarkovQuestSyncClient> logger)
 {
-    private const string TasksEndpoint = "regular/tasks";
+    internal const string TasksEndpoint = "regular/tasks";
     private const string TaskTextsEndpoint = "regular/tasks_en";
     private const string MapsEndpoint = "regular/maps_en";
     private const string TradersEndpoint = "regular/traders_en";
@@ -31,14 +31,15 @@ public sealed class TarkovQuestSyncClient(
     {
         var client = httpClientFactory.CreateClient("tarkov-price-data");
         var itemsTask = feedSource.GetItemsAsync(cancellationToken);
-        var tasksTask = GetJsonAsync(client, TasksEndpoint, cancellationToken);
+        var tasksTask = feedSource.GetDocumentAsync(TasksEndpoint, cancellationToken);
         var textsTask = GetJsonAsync(client, TaskTextsEndpoint, cancellationToken);
         var mapsTask = GetJsonAsync(client, MapsEndpoint, cancellationToken);
         var tradersTask = GetJsonAsync(client, TradersEndpoint, cancellationToken);
         await Task.WhenAll(itemsTask, tasksTask, textsTask, mapsTask, tradersTask);
 
         var feed = await itemsTask;
-        using var tasksDocument = await tasksTask;
+        // Shared with the popularity sync, so not disposed here.
+        var tasksDocument = await tasksTask;
         using var textsDocument = await textsTask;
         using var mapsDocument = await mapsTask;
         using var tradersDocument = await tradersTask;

@@ -38,6 +38,14 @@ public sealed class WikiSkippedPage
     public DateTimeOffset SkippedAtUtc { get; set; }
 }
 
+/// <summary>How well players know an item (T25). Set by the popularity sync, used when questions pick items.</summary>
+public enum PopularityTier
+{
+    Obscure,
+    Familiar,
+    Known
+}
+
 public sealed class CatalogItem
 {
     public long PageId { get; set; }
@@ -67,6 +75,15 @@ public sealed class CatalogItem
 
     /// <summary>The page revision the two file names were read from. Null: never read yet.</summary>
     public long? ImageFilesRevisionId { get; set; }
+
+    /// <summary>
+    /// The tier the questions use. Only the popularity sync changes it, and the next sync starts from it: an item
+    /// keeps its tier unless its score clearly crosses the border. Null: not judged yet, or a type that is never used.
+    /// </summary>
+    public PopularityTier? PopularityTier { get; set; }
+
+    /// <summary>The score behind the tier, for checks and the review page. Only comparable within a type.</summary>
+    public double? PopularityScore { get; set; }
     public string RequirementsJson { get; set; } = "[]";
 }
 

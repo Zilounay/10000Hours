@@ -5,8 +5,13 @@ internal sealed record AnswerOption(QuizAnswerOption Option, bool IsCorrect);
 /// <summary>What every question source shares: building the answers and putting the question together.</summary>
 internal static class QuestionAnswers
 {
-    private const int NearestCandidates = 6;
     private const double ComparisonGap = 0.05;
+
+    /// <summary>
+    /// How many of the nearest values the others are picked from. A wider step is used only when the nearer values do not
+    /// have the known items that the question needs.
+    /// </summary>
+    private static readonly int[] NearestCandidates = [6, 12, 24, int.MaxValue];
 
     /// <summary>A question about one item, whose name goes above the picture.</summary>
     public static GeneratedQuizQuestion AboutItem(
@@ -45,65 +50,115 @@ internal static class QuestionAnswers
     }
 
     /// <summary>
-    /// Four options for a highest/lowest question: the subject and three others with values near it, all different.
+    /// Four options for a highest/lowest question: the subject and three others with values near it, all different,
+    /// mostly items that players know (<see cref="AnswerPicker"/>) and never two colour variants of one item.
     /// Null when there are not enough different values.
     /// </summary>
     public static IReadOnlyList<T>? PickComparison<T>(
         T subject,
         IEnumerable<T> candidates,
         Func<T, double> value,
+        Func<T, QuizItem> item,
         Random random)
         where T : class
     {
         var subjectValue = value(subject);
         var byDistance = candidates
+            .Where(candidate => item(candidate).VariantKey != item(subject).VariantKey)
             .GroupBy(value)
             .Where(group => group.Key != subjectValue)
             .OrderBy(group => Math.Abs(group.Key - subjectValue))
             .ThenBy(group => group.Key)
             .ToArray();
-
-        // Values that hardly differ make a coin toss, so keep some distance when the pool allows it.
-        var nearest = Spread(byDistance, group => group.Key, subjectValue, NearestCandidates);
-        if (nearest.Count < 3)
-        {
-            nearest = byDistance.Take(NearestCandidates).ToList();
-        }
-
-        if (nearest.Count < 3)
+        if (byDistance.Length < 3)
         {
             return null;
         }
 
-        Shuffle(nearest, random);
-        return nearest
-            .Take(3)
-            .Select(group => group.ElementAt(random.Next(group.Count())))
-            .Prepend(subject)
+        // One order for all the steps below: the values shuffled, and the items of one value shuffled.
+        var shuffled = byDistance
+            .Select((group, rank) => (Rank: rank, Options: SampleOptions(group, item, random)))
             .ToArray();
-    }
+        Shuffle(shuffled, random);
 
-    private static List<T> Spread<T>(IEnumerable<T> candidates, Func<T, double> value, double start, int count)
-    {
-        var picked = new List<T>();
-        var values = new List<double> { start };
-        foreach (var candidate in candidates)
+        // Values that hardly differ make a coin toss, so keep some distance when the pool allows it.
+        var apart = GetValuesApart(byDistance.Select(group => group.Key), subjectValue);
+        foreach (var mix in AnswerPicker.Mixes)
         {
-            var next = value(candidate);
-            if (values.All(other =>
-                Math.Abs(other - next) >= ComparisonGap * Math.Max(Math.Abs(other), Math.Abs(next))))
+            foreach (var keepDistance in new[] { true, false })
             {
-                picked.Add(candidate);
-                values.Add(next);
-                if (picked.Count == count)
+                if (keepDistance && apart.Count < 3)
                 {
-                    break;
+                    continue;
+                }
+
+                var previousReach = 0;
+                foreach (var count in NearestCandidates)
+                {
+                    var reach = !keepDistance ? Math.Min(count, byDistance.Length)
+                        : count <= apart.Count ? apart[count - 1] + 1
+                        : byDistance.Length;
+                    if (reach == previousReach)
+                    {
+                        continue;
+                    }
+
+                    previousReach = reach;
+                    var near = shuffled.Where(group => group.Rank < reach).SelectMany(group => group.Options).ToArray();
+                    var others = AnswerPicker.Fill(
+                        [subject],
+                        [near, near, near],
+                        item,
+                        mix,
+                        (left, right) => keepDistance
+                            ? AreApart(value(left), value(right))
+                            : value(left) != value(right));
+                    if (others is not null)
+                    {
+                        return [subject, .. others];
+                    }
                 }
             }
         }
 
-        return picked;
+        return null;
     }
+
+    /// <summary>
+    /// A few items of one value in random order: three different ones per tier are enough to find every possible
+    /// question, and keep the search short when 60 helmets have the same class.
+    /// </summary>
+    private static T[] SampleOptions<T>(IEnumerable<T> group, Func<T, QuizItem> item, Random random)
+    {
+        var options = group.ToArray();
+        Shuffle(options, random);
+        return options
+            .DistinctBy(option => item(option).VariantKey)
+            .GroupBy(option => item(option).Tier)
+            .SelectMany(tier => tier.Take(3))
+            .OrderBy(option => Array.IndexOf(options, option))
+            .ToArray();
+    }
+
+    /// <summary>The places (by distance) of values that are all apart from each other and from the start, nearest first.</summary>
+    private static List<int> GetValuesApart(IEnumerable<double> byDistance, double start)
+    {
+        var places = new List<int>();
+        var values = new List<double> { start };
+        foreach (var (place, next) in byDistance.Index())
+        {
+            if (values.All(other => AreApart(other, next)))
+            {
+                places.Add(place);
+                values.Add(next);
+            }
+        }
+
+        return places;
+    }
+
+    private static bool AreApart(double left, double right) =>
+        left != right && Math.Abs(left - right) >= ComparisonGap * Math.Max(Math.Abs(left), Math.Abs(right));
 
     /// <summary>
     /// Four different values: the correct one and three wrong ones near it. The correct one's rank (lowest to

@@ -64,6 +64,13 @@ namespace TenThousandHours.Data.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("TEXT");
 
+                    b.Property<double?>("PopularityScore")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("PopularityTier")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("RequirementsJson")
                         .IsRequired()
                         .HasColumnType("TEXT");

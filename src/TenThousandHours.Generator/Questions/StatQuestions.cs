@@ -37,7 +37,7 @@ internal sealed record StatRule(string StatKey, string Name, IReadOnlyCollection
     /// </summary>
     public Func<QuizItem, double?>? ValueOf { get; init; }
 
-    /// <summary>Colour variants of an item (see <see cref="ItemVariants"/>) count as one item.</summary>
+    /// <summary>Colour variants of an item with the same value (see <see cref="ItemVariants"/>) are one subject.</summary>
     public bool MergeVariants { get; init; }
 
     /// <summary>
@@ -170,12 +170,14 @@ internal static partial class StatQuestions
                             ?? ItemNames.GetDisplayName(entry.Item.Name, entry.Item.ShortName, null),
                         answers,
                         random);
-            });
+            },
+            entry => entry.Item);
     }
 
     private static QuestionKind CreateComparisonKind(string name, Entry[][] pools)
     {
-        var usable = pools.Where(pool => CountValues(pool) >= MinValuesToCompare).ToArray();
+        var usable = AnswerPicker.WithoutObscurePools<Entry[], Entry>(
+            pools.Where(pool => CountValues(pool) >= MinValuesToCompare), entry => entry.Item, entry => entry.Value);
         var poolsByType = usable.ToDictionary(pool => pool[0].PoolKey);
         return QuestionKind.Create(
             $"{name}: compare",
@@ -183,24 +185,8 @@ internal static partial class StatQuestions
             entry => entry.Item.Key,
             (entry, random) =>
             {
-                var pool = entry.Rule.MergeVariants
-                    ? poolsByType[entry.PoolKey]
-                        .Where(other => other == entry
-                            || ItemVariants.GetVariantKey(other.Item.Name)
-                                != ItemVariants.GetVariantKey(entry.Item.Name))
-                        .ToArray()
-                    : poolsByType[entry.PoolKey];
-                IReadOnlyList<Entry>? options = null;
-                // Two variants among the three others: draw again (the random numbers move on).
-                for (var attempt = 0; attempt < 8 && options is null; attempt++)
-                {
-                    options = QuestionAnswers.PickComparison(entry, pool, option => option.Value, random);
-                    if (options is not null && entry.Rule.MergeVariants && HasSiblings(options))
-                    {
-                        options = null;
-                    }
-                }
-
+                var options = QuestionAnswers.PickComparison(
+                    entry, poolsByType[entry.PoolKey], option => option.Value, option => option.Item, random);
                 if (options is null)
                 {
                     return null;
@@ -249,20 +235,16 @@ internal static partial class StatQuestions
     /// <summary>
     /// One entry per variant key, type and value: the same base name with the same value is one item. A variant
     /// with another value (a plate carrier with other pouches) is an item of its own, but it is never offered in
-    /// the same question as its sibling: see <see cref="HasSiblings"/>. The one with a picture and the lowest page
+    /// the same question as its sibling: see <see cref="AnswerPicker"/>. The one with a picture and the lowest page
     /// id stands for the merged ones.
     /// </summary>
     private static IEnumerable<Entry> MergeVariants(IEnumerable<Entry> entries) =>
         entries
-            .GroupBy(entry => (entry.Item.Type, Key: ItemVariants.GetVariantKey(entry.Item.Name), entry.Value))
+            .GroupBy(entry => (entry.Item.Type, Key: entry.Item.VariantKey, entry.Value))
             .Select(group => group
                 .OrderByDescending(entry => entry.Item.HasImage)
                 .ThenBy(entry => entry.Item.PageId)
                 .First());
-
-    private static bool HasSiblings(IEnumerable<Entry> options) =>
-        options.Select(option => ItemVariants.GetVariantKey(option.Item.Name)).Distinct().Count()
-        < options.Count();
 
     private static int CountValues(Entry[] pool) => pool.Select(entry => entry.Value).Distinct().Count();
 
