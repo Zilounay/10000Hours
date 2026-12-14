@@ -76,6 +76,34 @@ public sealed class ItemImageSync(
             feed, rows.Select(row => new CatalogItemRef(row.PageId, row.GameItemId, row.Name, row.IsActive)));
         var active = rows.Where(row => row.IsActive).ToList();
 
+        // The text printed on the tile, for questions that must not show the answer on the picture (T28).
+        IReadOnlyDictionary<string, string>? shortNames = null;
+        try
+        {
+            shortNames = await feedSource.GetShortNamesAsync(cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "The Tarkov.dev English texts are unavailable; the stored tile short names stay as they are.");
+        }
+
+        var shortNamesChanged = false;
+        foreach (var row in shortNames is null ? [] : rows)
+        {
+            var feedId = matcher.FeedItemFor(row.PageId)?.Id;
+            var shortName = feedId is not null && shortNames!.TryGetValue(feedId, out var text) ? text : null;
+            if (row.FeedShortName != shortName)
+            {
+                row.FeedShortName = shortName;
+                shortNamesChanged = true;
+            }
+        }
+
+        if (shortNamesChanged)
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
         // 1. Items without a tile need the file names of their wiki page. Pages that changed since were already read
         //    by the import. The first time (an older database) the pages are read here, once.
         var needNames = active

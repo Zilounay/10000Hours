@@ -27,6 +27,35 @@ public sealed class TarkovFeedSource(IHttpClientFactory httpClientFactory) : IDi
         return (await task).Items;
     }
 
+    /// <summary>
+    /// The English short names (the text printed on an inventory tile) by game item ID. The items feed only holds the
+    /// translation key ("{id} ShortName"); the text is in the English file. Small (about 2 MB), so it is not cached.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, string>> GetShortNamesAsync(CancellationToken cancellationToken)
+    {
+        const string suffix = " ShortName";
+        var client = httpClientFactory.CreateClient("tarkov-price-data");
+        using var response = await client.GetAsync("regular/items_en", HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (document.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in data.EnumerateObject())
+            {
+                if (property.Name.EndsWith(suffix, StringComparison.Ordinal)
+                    && property.Value.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(property.Value.GetString()))
+                {
+                    names[property.Name[..^suffix.Length]] = property.Value.GetString()!.Trim();
+                }
+            }
+        }
+
+        return names;
+    }
+
     public void Dispose()
     {
         Task<LoadedFeed>? task;

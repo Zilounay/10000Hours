@@ -12,7 +12,8 @@ public sealed record QuizItem(
     string Type,
     bool HasImage,
     IReadOnlyDictionary<string, double> Numbers,
-    IReadOnlyDictionary<string, string> Texts)
+    IReadOnlyDictionary<string, string> Texts,
+    string? FeedShortName = null)
 {
     /// <summary>The page id, as the key for <see cref="QuestionKind.Create{T}"/>.</summary>
     public string Key => PageId.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -56,7 +57,7 @@ public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyLis
             .AsNoTracking()
             .Where(item => item.IsActive)
             .OrderBy(item => item.PageId)
-            .Select(item => new { item.PageId, item.Name, item.ShortName, HasImage = item.ImageStorageKey != null })
+            .Select(item => new { item.PageId, item.Name, item.ShortName, item.FeedShortName, HasImage = item.ImageStorageKey != null })
             .ToListAsync();
         var items = new List<QuizItem>(rows.Count);
         foreach (var row in rows)
@@ -79,7 +80,7 @@ public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyLis
             if (texts.TryGetValue("type", out var type))
             {
                 items.Add(new QuizItem(
-                    row.PageId, row.Name, row.ShortName, ItemTypes.Normalize(type), row.HasImage, numbers, texts));
+                    row.PageId, row.Name, row.ShortName, ItemTypes.Normalize(type), row.HasImage, numbers, texts, row.FeedShortName));
             }
         }
 
