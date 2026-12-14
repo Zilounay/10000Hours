@@ -5,6 +5,7 @@ namespace TenThousandHours.Data;
 public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options) : DbContext(options)
 {
     public DbSet<WikiSourcePage> WikiSourcePages => Set<WikiSourcePage>();
+    public DbSet<WikiSkippedPage> WikiSkippedPages => Set<WikiSkippedPage>();
     public DbSet<CatalogItem> CatalogItems => Set<CatalogItem>();
     public DbSet<StatCategory> StatCategories => Set<StatCategory>();
     public DbSet<ItemStat> ItemStats => Set<ItemStat>();
@@ -21,6 +22,14 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             entity.Property(page => page.Title).HasMaxLength(300);
             entity.Property(page => page.CanonicalUrl).HasMaxLength(1000);
             entity.Property(page => page.EntityKind).HasMaxLength(40);
+        });
+
+        modelBuilder.Entity<WikiSkippedPage>(entity =>
+        {
+            entity.HasKey(page => page.PageId);
+            entity.Property(page => page.PageId).ValueGeneratedNever();
+            entity.Property(page => page.Title).HasMaxLength(300);
+            entity.Property(page => page.Reason).HasMaxLength(60);
         });
 
         modelBuilder.Entity<CatalogItem>(entity =>
