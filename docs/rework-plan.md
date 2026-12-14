@@ -592,7 +592,7 @@ From Gil's third round of feedback (2026-12-14). The rules are in "Question word
 
 - Pick the 3 wrong answers from the 5 nearest in the list, so 9x19mm gets 9x18mm, 9x21mm or .45 ACP rather than 4.6x30mm or .50 Action Express. Never fill up from another family.
 - The family follows from the caliber, not from the weapon type: a pistol in a rifle caliber gets rifle rounds.
-- 16/70 is a real shotgun gauge that is not in the game. It is there only as a wrong answer, because the game has just three shotgun calibers.
+- **Decided by Gil (2026-12-14): keep shotguns, with 16/70.** It is a real shotgun gauge that is not in the game. It is there only as a wrong answer, because the game has just three shotgun calibers.
 - Keep the table in one place. A caliber that is not in it (new in the game, or the toy gun's 20x1mm) is never asked or offered; log it once.
 
 **2. One caliber per answer.** Many magazines list two ("5.56x45mm NATO, .300 Blackout"). The answer is the first one; the others the item accepts may not appear as wrong answers.
