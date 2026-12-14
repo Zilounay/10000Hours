@@ -61,6 +61,7 @@ dotnet run -- sync            # the first run imports the whole catalog and take
 dotnet run -- sample 10       # optional: print some questions (--category ammo for one category)
 dotnet run -- export --out ./out
 dotnet run -- stats ./out     # optional: the number of questions per category
+dotnet run -- question "#89860830"   # the question with that ID (its round number), read from the published files
 npx http-server ./out -p 8788 --cors -c-1
 ```
 
@@ -69,6 +70,12 @@ in `web`. **Do not commit that change**: a push to `main` that touches `web/` de
 
 `export` starts at the next full hour unless told otherwise, so add `--from` with the current UTC hour
 (format `yyyyMMddHH`) to get questions right away. It skips hour files that already exist in `out`.
+
+Every question in the game shows its ID, `#<round>` (click it to copy). `question <id>` prints that question: its
+text, item name, category, answers, the correct one and the image URLs. It reads the published hour file, so
+`--origin <url>` points it at your own export instead (for example `http://localhost:8788`). Quote the ID in
+PowerShell, where `#` starts a comment. It exits with 1 when the hour is not published yet (404). Hours published
+before the item name and category were added print `(none recorded)` for them.
 
 ### Tests
 

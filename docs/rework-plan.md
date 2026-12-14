@@ -86,6 +86,7 @@ T27 introduces these rules. Every ticket that adds or changes a question follows
 - `itemName` (added by T27) is the item the question is about, shown above the picture. It is `null` when the question is not about one item. Hours published before T27 do not have the field and name the item in the question, so the client must accept both. Anything that shows or copies a question outside the game shows `itemName` with it.
 - `category` (added by T21) is the question category, a key of `Questions:Weights`. It is for the `stats` command; the client ignores it. It is `null` without a question, and hours published before T21 do not have it.
 - Image paths are relative to the data domain root.
+- The **round number is the question ID** (T19): `#<round>` is shown with each question and `question <id>` in the generator looks it up. Published hours never change, so the ID never changes.
 
 **Manifest**: `manifest.json`. Cache-Control: `public, max-age=60`.
 

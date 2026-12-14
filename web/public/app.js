@@ -30,6 +30,8 @@ const ui = {
   question: byId("question"),
   countdownBlock: byId("countdown-block"),
   countdownLabel: byId("countdown-label"),
+  questionId: byId("question-id"),
+  questionIdStatus: byId("question-id-status"),
   countdown: byId("countdown"),
   info: byId("info"),
   answers: [...document.querySelectorAll(".answer-choice")].map((button) => ({
@@ -38,6 +40,9 @@ const ui = {
     label: button.querySelector(".answer-label"),
     detail: button.querySelector(".answer-detail"),
     percent: button.querySelector(".answer-percent"),
+    mark: button.querySelector(".answer-mark"),
+    markIcon: button.querySelector(".answer-mark-icon"),
+    markText: button.querySelector(".answer-mark-text"),
   })),
 };
 
@@ -49,6 +54,10 @@ function setText(element, text) {
 
 function setHidden(element, hidden) {
   if (element.hidden !== hidden) element.hidden = hidden;
+}
+
+function setAttr(element, name, value) {
+  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
 
 function setImage(slot, path) {
@@ -305,7 +314,8 @@ function renderPhase(view, round, elapsed) {
   const counting = question || view.kind === "none";
   ui.countdownBlock.classList.toggle("idle", !counting);
   const toQuestionEnd = question && !reveal;
-  setText(ui.countdownLabel, toQuestionEnd ? "Choose before time runs out" : "Next question in");
+  // The label keeps its place during the question, so the countdown does not move when the reveal starts.
+  ui.countdownLabel.classList.toggle("is-hidden", toQuestionEnd);
   setText(ui.countdown, counting ? String(Math.ceil(((toQuestionEnd ? QUESTION_MS : ROUND_MS) - elapsed) / 1_000)) : "–");
 
   const choice = vote?.round === round ? vote.choice : -1;
@@ -313,11 +323,24 @@ function renderPhase(view, round, elapsed) {
   const total = counts ? counts.reduce((sum, n) => sum + n, 0) : 0;
   const waiting = question && reveal && !counts && isOpen() && elapsed < QUESTION_MS + PERCENT_WAIT_MS;
 
-  ui.answers.forEach(({ button, percent }, index) => {
+  const copyShowing = copyFeedback && Date.now() < copyFeedback.until;
+  setText(ui.questionId, copyShowing ? copyFeedback.text : `#${round}`);
+  setAttr(ui.questionId, "aria-label", `Copy question ID ${round}`);
+  if (!copyShowing && ui.questionIdStatus.textContent) ui.questionIdStatus.textContent = "";
+
+  // At the reveal, the correct answer gets a tick and a wrong choice of the player a cross (text for screen readers).
+  ui.answers.forEach(({ button, percent, mark, markIcon, markText }, index) => {
     const disabled = !toQuestionEnd;
     if (button.disabled !== disabled) button.disabled = disabled;
     button.classList.toggle("is-selected", choice === index);
     button.classList.toggle("is-correct", question && reveal && view.entry.correct === index);
+    const kind = !question || !reveal ? null : view.entry.correct === index ? "correct" : choice === index ? "wrong" : null;
+    button.classList.toggle("is-wrong", kind === "wrong");
+    setHidden(mark, !kind);
+    if (kind) {
+      setText(markIcon, kind === "correct" ? "\u2713" : "\u2717");
+      setText(markText, kind === "correct" ? "Correct answer" : "Your answer, wrong");
+    }
     const pressed = String(choice === index);
     if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
     percent.classList.toggle("pending", waiting);
@@ -329,6 +352,26 @@ function renderPhase(view, round, elapsed) {
   if (counts) info = results.players === 1 ? "1 player" : `${results.players} players`;
   else if (ui.dot.dataset.state === "offline") info = "Reconnecting to the vote room…";
   setText(ui.info, info);
+}
+
+// ---------- Question ID ----------
+
+const COPY_FEEDBACK_MS = 1_500;
+let copyFeedback = null; // { text, until } while "Copied" or "Copy failed" is shown in place of the ID
+
+/** Copies "#<round>". The text changes in place, so nothing around it moves. */
+async function copyQuestionId() {
+  const text = `#${shown.round}`;
+  let copied = true;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // No clipboard here (insecure page, permission refused): say so instead of failing silently.
+    copied = false;
+  }
+  copyFeedback = { text: copied ? "Copied" : "Copy failed", until: Date.now() + COPY_FEEDBACK_MS };
+  ui.questionIdStatus.textContent = copied ? `Copied question ID ${text}` : "Could not copy the question ID";
+  tick();
 }
 
 /** Fetches the next round's images during the reveal so they appear with the question. */
@@ -373,6 +416,7 @@ function tick() {
 // ---------- Start ----------
 
 ui.answers.forEach(({ button }, index) => button.addEventListener("click", () => choose(index)));
+ui.questionId.addEventListener("click", copyQuestionId);
 addEventListener("storage", (event) => {
   if (event.key === STORAGE_KEY) loadScore();
 });
