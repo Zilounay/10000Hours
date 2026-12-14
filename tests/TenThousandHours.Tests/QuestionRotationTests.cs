@@ -128,7 +128,11 @@ public sealed class QuestionRotationTests : IAsyncLifetime
     public void A_category_without_a_source_is_logged_once()
     {
         var logger = new ListLogger();
-        _ = new QuizQuestionGenerator(_catalog, new QuestionWeights(TestCatalog.PlanWeights), logger);
+        _ = new QuizQuestionGenerator(
+            _catalog,
+            new QuestionWeights(TestCatalog.PlanWeights),
+            logger,
+            QuestionSources.All.Where(source => source.Category != "quests"));
         Assert.Contains("quests", Assert.Single(logger.Messages));
     }
 

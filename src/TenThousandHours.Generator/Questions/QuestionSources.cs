@@ -8,6 +8,7 @@ public static class QuestionSources
     public static IReadOnlyList<IQuestionSource> All { get; } =
     [
         new AmmoSource(),
+        new QuestSource(),
         new PartsSource(),
         new ArmorSource(),
         new TraderSource("trader-buys", playerBuys: false),

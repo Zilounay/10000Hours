@@ -36,9 +36,34 @@ public sealed record TraderOffer(
     string Currency,
     double? Roubles = null);
 
+/// <param name="Text">The English text of the objective.</param>
+/// <param name="Type">The feed's objective type ("shoot", "visit", "giveItem"...).</param>
+/// <param name="Maps">The maps the objective is on (English names, as the feed has them).</param>
+public sealed record QuizObjective(string Text, string Type, bool Optional, IReadOnlyList<string> Maps);
+
+/// <param name="TaskId">The game's task ID. Two quests can share a name (BEAR and USEC versions).</param>
+/// <param name="Requirements">The quests (task IDs) that must be done first, with the statuses they need.</param>
+/// <param name="RewardItems">Catalog page IDs of the items given when the quest is finished (no money).</param>
+/// <param name="RelatedItems">Catalog page IDs of everything that has to do with a reward, in any form.</param>
+public sealed record QuizQuest(
+    string TaskId,
+    string Name,
+    string Trader,
+    string? Faction,
+    string? Map,
+    IReadOnlyList<QuizObjective> Objectives,
+    IReadOnlyList<QuestRequirement> Requirements,
+    IReadOnlyList<long> RewardItems,
+    IReadOnlyList<long> RelatedItems);
+
+public sealed record QuestRequirement(string TaskId, IReadOnlyList<string> Statuses);
+
 /// <summary>Everything questions are made of, loaded once. The lists have a fixed order.</summary>
 public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyList<TraderOffer> Offers)
 {
+    /// <summary>The quests of the game's feed (T23). Never the wiki's quest pages.</summary>
+    public IReadOnlyList<QuizQuest> Quests { get; init; } = [];
+
     private const string TraderPaysStatKey = "vendor_price";
     private const string TraderChargesStatKey = "trader_buy_price";
 
@@ -95,7 +120,28 @@ public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyLis
             }
         }
 
-        return new QuestionCatalog(items, await LoadOffersAsync(dbContext, items));
+        return new QuestionCatalog(items, await LoadOffersAsync(dbContext, items))
+        {
+            Quests = await LoadQuestsAsync(dbContext)
+        };
+    }
+
+    private static async Task<IReadOnlyList<QuizQuest>> LoadQuestsAsync(CatalogDbContext dbContext)
+    {
+        var rows = await dbContext.FeedQuests.AsNoTracking().OrderBy(quest => quest.TaskId).ToListAsync();
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        return rows
+            .Select(row => new QuizQuest(
+                row.TaskId,
+                row.Name,
+                row.TraderName,
+                row.FactionName,
+                row.MapName,
+                JsonSerializer.Deserialize<List<QuizObjective>>(row.ObjectivesJson, options) ?? [],
+                JsonSerializer.Deserialize<List<QuestRequirement>>(row.RequirementsJson, options) ?? [],
+                JsonSerializer.Deserialize<List<long>>(row.RewardItemPageIdsJson, options) ?? [],
+                JsonSerializer.Deserialize<List<long>>(row.RelatedItemPageIdsJson, options) ?? []))
+            .ToArray();
     }
 
     private static async Task<IReadOnlyList<TraderOffer>> LoadOffersAsync(

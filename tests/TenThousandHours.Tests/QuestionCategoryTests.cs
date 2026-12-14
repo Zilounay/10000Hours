@@ -36,6 +36,7 @@ public sealed class QuestionCategoryTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         FillCatalog(_catalog);
+        new QuestWorld().AddTo(_catalog);
         await _catalog.SaveAsync(TestContext.Current.CancellationToken);
         var generator = TestCatalog.CreateGenerator(_catalog);
         var questions = new List<GeneratedQuizQuestion>();
@@ -114,10 +115,10 @@ public sealed class QuestionCategoryTests : IAsyncLifetime
     [Fact]
     public void The_mix_follows_the_weights()
     {
-        var cycles = _questions.Count / 31.0;
+        var cycles = _questions.Count / 34.0;
         foreach (var (category, weight) in TestCatalog.PlanWeights)
         {
-            var expected = category == "quests" ? 0 : weight * cycles;
+            var expected = weight * cycles;
             Assert.InRange(Of(category).Count(), expected - weight, expected + weight);
         }
     }
@@ -308,7 +309,7 @@ public sealed class QuestionCategoryTests : IAsyncLifetime
                 .GroupBy(index => generator.Schedule.At(firstRound + index).Category)
                 .ToDictionary(group => group.Key, group => group.Count());
             Assert.Equal(expected.OrderBy(count => count.Key), stats.Categories.OrderBy(count => count.Key));
-            Assert.Contains(stats.Format(generator.Schedule), line => line.StartsWith("ammo ") && line.Contains("16.1%"));
+            Assert.Contains(stats.Format(generator.Schedule), line => line.StartsWith("ammo ") && line.Contains("14.7%"));
         }
         finally
         {
