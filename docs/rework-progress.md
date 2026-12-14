@@ -10,4 +10,4 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T5 · done · opus · web/ Worker + GameRoom, 29 vitest tests, wrangler dev checked with a live vote
 - T6 · done · sonnet · web/public client; two tabs checked: same question, countdown, shared percentages
 - T7 · done · haiku · web.yml; deployed to 10000hours.meme (old Azure A record 51.12.73.245 deleted with Gil's OK); page and live vote checked
-- T8 · todo · sonnet ·
+- T8 · done · sonnet · README, catalog docs, Azure workflow removed, curl smoke checks passed; Gil: browser/phone checks + delete the Azure App Service
