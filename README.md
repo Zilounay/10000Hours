@@ -98,9 +98,15 @@ gh run watch
 It is safe to run at any time: published hours are kept, and if they already reach 24 h ahead nothing is uploaded.
 A failed run shows red and GitHub sends an email.
 
-**GitHub disables scheduled workflows in a public repository after 60 days without repository activity.** If that
-happens, enable "Rounds" again on the Actions tab (or `gh workflow enable rounds.yml`) and run it once. Without it,
-the site runs out of questions within 24 h.
+**GitHub disables scheduled workflows in a public repository after 60 days without repository activity.** To keep the
+schedule on, the last step of `rounds.yml` runs `gh workflow enable rounds.yml` after every successful publish (it needs
+`actions: write`, and it is skipped when the publish failed). Whether this step resets GitHub's 60-day counter is not
+documented, so do not rely on it alone. If that step itself fails, it shows a warning and the run stays green.
+
+If GitHub disables the schedule anyway (the newest scheduled run is days old, or the Actions tab shows the workflow as
+disabled), enable "Rounds" on the Actions tab (or `gh workflow enable rounds.yml`) and run it once with
+`gh workflow run rounds.yml`.
+Without it, the site runs out of questions within 24 h.
 
 ## Deploying the web app
 
