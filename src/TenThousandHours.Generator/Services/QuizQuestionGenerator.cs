@@ -16,7 +16,8 @@ public sealed record GeneratedQuizQuestion(
     string Question,
     IReadOnlyList<QuizAnswerOption> Answers,
     int CorrectAnswerIndex,
-    long? QuestionItemPageId = null);
+    long? QuestionItemPageId = null,
+    string? ItemName = null);
 
 public sealed class QuizQuestionGenerator
 {
@@ -29,13 +30,18 @@ public sealed class QuizQuestionGenerator
         "image_size", "icon_size", "given_by", "location", "repair", "trader",
         "exam_xp", "dura_burn", "durability_burn", "cooling", "checkmodifier", "check_modifier", "moa",
         "sight_range", "sightrange", "sighting_range", "sighting_ranges", "sightingrange",
-        "caliber", "calibre"
+        "caliber", "calibre",
+        // Accuracy questions are banned (rework plan, "Question wording").
+        "accuracy", "checkaccuracy"
     };
     private static readonly HashSet<string> NonNegativeStatKeys = new(StringComparer.Ordinal)
     {
         "armor_points", "bullet_velocity", "caliber", "capacity", "damage", "healing",
         "penetration", "stack_size", "vendor_price", "trader_buy_price", "weight"
     };
+    private static readonly Regex TraderLevelSuffixRegex = new(
+        @":level:[^:]*$",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex WhitespaceRegex = new(
         @"\s+",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -131,7 +137,10 @@ public sealed class QuizQuestionGenerator
             {
                 stat.CategoryKey,
                 stat.StatKey,
-                stat.ContextKey,
+                // The loyalty level is never shown, so all levels of a trader (per currency) form one pool.
+                ContextKey = IsTraderPriceStatKey(stat.StatKey)
+                    ? TraderLevelSuffixRegex.Replace(stat.ContextKey, string.Empty)
+                    : stat.ContextKey,
                 stat.Unit
             })
             .Select(group =>
@@ -144,12 +153,15 @@ public sealed class QuizQuestionGenerator
                     group.Key.ContextKey,
                     group.Key.Unit,
                     IsTraderPriceStatKey(group.Key.StatKey) ? GetTraderName(firstStat.ContextJson) : null,
-                    IsTraderPriceStatKey(group.Key.StatKey) ? GetTraderLevel(firstStat.ContextJson) : null,
                     group
                         .GroupBy(stat => stat.ItemPageId)
+                        // An item with two different prices in one pool (e.g. two levels) has no single
+                        // right answer once the level is hidden: leave it out.
+                        .Where(itemGroup => itemGroup.Select(stat => stat.Value).Distinct().Count() == 1)
                         .Select(itemGroup => itemGroup.First())
                         .ToArray());
             })
+            .Where(group => group.Items.Count > 0)
             .OrderBy(group => group.CategoryKey, StringComparer.Ordinal)
             .ThenBy(group => group.StatKey, StringComparer.Ordinal)
             .ThenBy(group => group.ContextKey, StringComparer.Ordinal)
@@ -300,12 +312,12 @@ public sealed class QuizQuestionGenerator
 
         var question = group.StatKey == TraderSellPriceStatKey && group.TraderName is not null
             ? answerHigh
-                ? $"Which item does {GetTraderLabel(group)} pay the most for?"
-                : $"Which item does {GetTraderLabel(group)} pay the least for?"
+                ? $"What's the most expensive item to sell to {GetTraderLabel(group)}?"
+                : $"What's the cheapest item to sell to {GetTraderLabel(group)}?"
             : group.StatKey == TraderBuyPriceStatKey && group.TraderName is not null
                 ? answerHigh
-                    ? $"Which item does {GetTraderLabel(group)} charge the most for?"
-                    : $"Which item does {GetTraderLabel(group)} charge the least for?"
+                    ? $"What's the most expensive item from {GetTraderLabel(group)}?"
+                    : $"What's the cheapest item from {GetTraderLabel(group)}?"
             : answerHigh
                 ? $"Which item has the highest {group.DisplayName}?"
                 : $"Which item has the lowest {group.DisplayName}?";
@@ -329,15 +341,16 @@ public sealed class QuizQuestionGenerator
         Shuffle(answers, random);
 
         var question = group.StatKey == TraderSellPriceStatKey && group.TraderName is not null
-            ? $"How much can you sell {GetQuestionItemDisplayName(item)} to {GetTraderLabel(group)} for?"
+            ? $"How much can you sell this to {GetTraderLabel(group)} for?"
             : group.StatKey == TraderBuyPriceStatKey && group.TraderName is not null
-                ? $"How much does {GetQuestionItemDisplayName(item)} cost from {GetTraderLabel(group)}?"
-            : $"What is the {group.DisplayName} of {GetQuestionItemDisplayName(item)}?";
+                ? $"How much does this cost from {GetTraderLabel(group)}?"
+            : $"What is the {group.DisplayName} of this item?";
         return new GeneratedQuizQuestion(
             question,
             answers.Select(answer => answer.Option).ToArray(),
             answers.FindIndex(answer => answer.IsCorrect),
-            item.HasImage ? item.ItemPageId : null);
+            item.HasImage ? item.ItemPageId : null,
+            GetQuestionItemDisplayName(item));
     }
 
     private static List<AnswerOption> GenerateNumericAnswerOptions(
@@ -534,10 +547,11 @@ public sealed class QuizQuestionGenerator
 
         Shuffle(answers, random);
         return new GeneratedQuizQuestion(
-            $"What caliber is {GetCaliberQuestionItemName(item)}?",
+            "What caliber is this?",
             answers.Select(answer => answer.Option).ToArray(),
             answers.FindIndex(answer => answer.IsCorrect),
-            item.HasImage ? item.ItemPageId : null);
+            item.HasImage ? item.ItemPageId : null,
+            GetCaliberQuestionItemName(item));
     }
 
     private static bool AreCloseEnough(IReadOnlyCollection<NumericStat> items)
@@ -683,20 +697,9 @@ public sealed class QuizQuestionGenerator
                 : null;
     }
 
-    private static int? GetTraderLevel(string contextJson)
-    {
-        using var document = JsonDocument.Parse(contextJson);
-        return document.RootElement.TryGetProperty("traderLevel", out var traderLevel)
-            && traderLevel.ValueKind == JsonValueKind.Number
-            && traderLevel.TryGetInt32(out var value)
-                ? value
-                : null;
-    }
-
+    /// <summary>The trader's name. The loyalty level is never shown to players.</summary>
     private static string GetTraderLabel(StatGroup group) =>
-        group.TraderLevel is int traderLevel
-            ? $"{group.TraderName} (level {traderLevel})"
-            : group.TraderName ?? "the trader";
+        group.TraderName ?? "the trader";
 
     private static string FormatCurrencyValue(double value, string currency, bool wholeNumber)
     {
@@ -725,6 +728,8 @@ public sealed class QuizQuestionGenerator
             "stack_size" => "stack size",
             "sight_range" or "sightrange" => "sight range",
             "loot_xp" => "loot XP",
+            "h_bleed_chance" => "heavy bleed chance",
+            "l_bleed_chance" => "light bleed chance",
             _ => statKey.Replace('_', ' ')
         };
 
@@ -785,7 +790,6 @@ public sealed class QuizQuestionGenerator
         string ContextKey,
         string Unit,
         string? TraderName,
-        int? TraderLevel,
         IReadOnlyList<NumericStat> Items);
 
     private sealed record AnswerOption(QuizAnswerOption Option, bool IsCorrect);

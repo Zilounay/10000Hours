@@ -192,7 +192,9 @@ static async Task PrintSampleAsync(QuizQuestionGenerator generator, string[] arg
             continue;
         }
 
-        Console.WriteLine($"#{index + 1} (round {round}) {question.Question}"
+        Console.WriteLine($"#{index + 1} (round {round}) "
+            + (question.ItemName is { } itemName ? $"[{itemName}] " : string.Empty)
+            + question.Question
             + (question.QuestionItemPageId is { } pageId ? $"  [image of page {pageId}]" : string.Empty));
         for (var answer = 0; answer < question.Answers.Count; answer++)
         {

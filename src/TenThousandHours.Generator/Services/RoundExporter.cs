@@ -16,7 +16,8 @@ public sealed record HourFileRound(
     string? Question,
     string? Image,
     IReadOnlyList<HourFileAnswer>? Answers,
-    int? Correct);
+    int? Correct,
+    string? ItemName = null);
 
 public sealed record HourFile(
     int Version,
@@ -129,7 +130,7 @@ public sealed class RoundExporter(
 
         var rounds = questions
             .Select((question, index) => question is null
-                ? new HourFileRound(firstRound + index, null, null, null, null)
+                ? new HourFileRound(firstRound + index, null, null, null, null, null)
                 : new HourFileRound(
                     firstRound + index,
                     question.Question,
@@ -140,7 +141,8 @@ public sealed class RoundExporter(
                             ImageFor(answer.ItemPageId),
                             answer.RevealDetail))
                         .ToArray(),
-                    question.CorrectAnswerIndex))
+                    question.CorrectAnswerIndex,
+                    question.ItemName))
             .ToArray();
 
         return new HourFile(1, GameSlug, FormatUtc(hourStartUtc), RoundSeconds, QuestionSeconds, rounds);
