@@ -225,11 +225,11 @@ Not now. When scores arrive: hour files drop `correct`; the pipeline posts the a
 
 ## Follow-up tickets (after the T0–T8 rework)
 
-Order: T10 first (it gates the Azure shutdown). Then the code tickets, one at a time because several edit the same files: T11, T27, T21, T17, T12, T18, T24, T22, T23, T26, T25, T19, T20, T13, T14. Then T15, then T16.
+Order: T10 first (it gates the Azure shutdown). Then the code tickets, one at a time because several edit the same files: T11, T27, T21, T17, T28, T12, T18, T24, T22, T23, T26, T25, T19, T20, T13, T14. Then T15, then T16.
 
-- Fixed dependencies: T18 needs T12; T20 needs T19; T22, T24 and T26 need T17 and T21; T23 needs T21; T25 needs T17, T18 and T21; T19, T20 and T21 need T27.
+- Fixed dependencies: T18 needs T12; T20 needs T19; T22, T24 and T26 need T17 and T21; T23 needs T21; T25 needs T17, T18 and T21; T19, T20 and T21 need T27; T28 needs T17, T21 and T27.
 - T11 comes first because it stops a broken generator from publishing hours that can never be replaced, and T21–T26 change the generator a lot. T27 is next: it is small, players see it at once, and the later question tickets build on its wording. Then T21, because it fixes the biggest complaint (65% money questions).
-- T17–T20 come from Gil's first test of the live site, T21–T26 from the second and T27 from the third (all 2026-12-14).
+- T17–T20 come from Gil's first test of the live site, T21–T26 from the second, T27 and T28 from the third (all 2026-12-14).
 - Steps for Gil: check the tiers in T25, and create the token in T20. The weights in T21 are decided.
 
 The "Key rules" above still apply, including: a published hour file is never replaced.
@@ -370,7 +370,7 @@ Same approach as Yeetle's Report form: see `feedback()` in `../../Yeetle/server/
 
 - **Done when:** vitest covers validation, both limits, mentions and a GitHub failure (with GitHub faked); one real report from production creates a correct issue, which is then closed; and the fallback link opens a filled-in form. Add `POST /report` to "Data contracts".
 
-## Question rework (T21–T27)
+## Question rework (T21–T28)
 
 From Gil's second round of feedback (2026-12-14). Measured on the 4,320 questions published for that day:
 
@@ -384,7 +384,7 @@ From Gil's second round of feedback (2026-12-14). Measured on the 4,320 question
 
 **Cause:** there is no balance rule. The generator picks one (category, stat, context) group at random, and every trader × loyalty level × currency is its own group, so prices win by number.
 
-All seven tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change its output only for future hours; published hours stay as they are, so Gil sees a change up to 24 h after the first "Rounds" run that includes it.
+All eight tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change its output only for future hours; published hours stay as they are, so Gil sees a change up to 24 h after the first "Rounds" run that includes it.
 
 ### T21 — Question categories with weights (model: Opus)
 
@@ -572,3 +572,32 @@ From Gil's third round of feedback (2026-12-14). The rules are in "Question word
 
 - Update the "Questions" section of `docs/catalog-data.md`.
 - **Done when:** tests cover every text in the wording table, no "(level" and no accuracy question over 24 hours, both bleed names, the item with two prices, `itemName` in the hour file (filled and `null`), and that no question with an `itemName` still contains that name; and on `wrangler dev` an old and a new hour file both look right on desktop and phone widths.
+
+### T28 — Caliber questions with similar rounds (model: Sonnet, after T17, T21 and T27)
+
+**Problem.** The wrong answers are random calibers, so many questions answer themselves: a Lebedev PL-15 pistol with 5.45x39mm and 20/70, or an AK-103 with 26x75mm and 30x29mm. The 322 caliber questions published for 2026-12-14 also showed two bugs:
+
+- **64 names give the caliber away:** "SVD 7.62x54R 20-round magazine", "MP-153 12ga 6-shell magazine", "Stechkin APS 9x18PM machine pistol".
+- **19 questions have two right answers:** "7.62x51mm NATO" next to "7.62x51mm NATO, 6.8x51mm".
+
+**1. Wrong answers come from the same family.** Families, each in order of bullet size:
+
+| Family | Calibers |
+|---|---|
+| Pistol and SMG | 4.6x30mm HK, 5.7x28mm FN, 7.62x25mm Tokarev, 9x18mm Makarov, 9x19mm Parabellum, 9x21mm Gyurza, .357 Magnum, .45 ACP, .50 Action Express |
+| Assault rifle | 5.45x39mm, 5.56x45mm NATO, 5.8x42mm, .300 Blackout, 7.62x39mm, 9x39mm, .366 TKM |
+| Large rifle | 6.8x51mm, 7.62x51mm NATO, .308 Marlin Express, 7.62x54mmR, .338 Lapua Magnum, 9.3x64mm, 12.7x55mm, .50 BMG, 12.7x108mm |
+| Shotgun | 20/70, 16/70, 12/70, 23x75mmR |
+| Launcher | 26x75mm, 30x29mm, 40x46mm, 40x53mm, 72.5mm |
+
+- Pick the 3 wrong answers from the 5 nearest in the list, so 9x19mm gets 9x18mm, 9x21mm or .45 ACP rather than 4.6x30mm or .50 Action Express. Never fill up from another family.
+- The family follows from the caliber, not from the weapon type: a pistol in a rifle caliber gets rifle rounds.
+- 16/70 is a real shotgun gauge that is not in the game. It is there only as a wrong answer, because the game has just three shotgun calibers.
+- Keep the table in one place. A caliber that is not in it (new in the game, or the toy gun's 20x1mm) is never asked or offered; log it once.
+
+**2. One caliber per answer.** Many magazines list two ("5.56x45mm NATO, .300 Blackout"). The answer is the first one; the others the item accepts may not appear as wrong answers.
+
+**3. The name does not show the caliber.** `GetCaliberQuestionItemName` misses the short forms. Give each caliber its aliases (12ga, 20ga, 9x18PM, 9x18PMM, 7.62x54R, .338 LM, .308 ME, .50 AE, 40mm…) and remove them from `itemName`. If one is part of a longer word ("Saiga-308/AK-308"), skip the item. Skip it too when the short name on the picture (T17) shows the caliber.
+
+- Update the "Questions" section of `docs/catalog-data.md`.
+- **Done when:** tests cover each family, the nearest-5 rule, a magazine with two calibers and an unknown caliber; a test over every weapon and magazine of a sample catalog finds no alias in `itemName`; an export of 24 hours has no caliber question with answers from two families or with two right answers; and the coordinator shows Gil 20 samples.

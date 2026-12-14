@@ -29,5 +29,6 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T25 · todo · opus + Gil (tiers) · prefer well-known items (after T17, T18, T21)
 - T26 · todo · sonnet · meds, food and grenade questions (after T17, T21)
 - T27 · todo · sonnet · question wording, item name above the picture, no trader level, no accuracy, heavy/light bleed (after T11)
+- T28 · todo · sonnet · caliber questions offer only similar rounds, names no longer show the caliber (after T17, T21, T27)
 
-Next: T10, then T11, T27, T21, T17, T12, T18, T24, T22, T23, T26, T25, T19, T20, T13, T14, T15, T16. Gil decided the weights in T21 (2026-12-14); no open questions.
+Next: T10, then T11, T27, T21, T17, T28, T12, T18, T24, T22, T23, T26, T25, T19, T20, T13, T14, T15, T16. Gil decided the weights in T21 (2026-12-14); no open questions.
