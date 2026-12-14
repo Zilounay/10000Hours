@@ -14,7 +14,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T10 · todo · Gil + coordinator · production acceptance
 - T11 · done · sonnet · publishing safety: upload order, empty catalog, no backfill; 34 tests pass (live run checked after the final deploy)
 - T12 · done · sonnet · WikiSkippedPages table + PageSkipRules; second sync offers 0 of the 54 pages; 177 tests
-- T13 · todo · opus · dead sockets, late alarm
+- T13 · done · opus · ping after 30 s of silence, a dead connection is replaced within about 40 s, a reconnected player counts once, late alarms keep the votes; 109 web tests, tried through a silent proxy
 - T14 · todo · haiku · action versions, npm scripts, 60-day schedule, .gitignore
 - T15 · done · Gil · Azure completely stopped by Gil (2026-12-14, before T10; confirmed by Gil, not checked in the portal by the coordinator)
 - T16 · todo · coordinator · remove Azure leftovers (GitHub secrets deleted 2026-12-14; left: asuid DNS record, app registration, local branches)
