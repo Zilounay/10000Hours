@@ -78,9 +78,11 @@ export function setupReport(question = null) {
   let opener = null;
   let roundAtOpen = 0;
   let state = "idle"; // idle | sending | sent
-  let unseen = false; // the answer came while the dialog was closed
+  let unseen = false; // the answer came while the dialog was closed; the button that opens it says so
 
   const wanted = () => fields.which.value;
+  const hasText = () => Boolean(fields.title.value.trim() || fields.description.value.trim());
+  const labels = new Map(triggers.map((trigger) => [trigger, trigger.textContent]));
   const roundFor = (which) => (which === "current" ? roundAtOpen : which === "previous" ? roundAtOpen - 1 : null);
 
   function describeRound(round) {
@@ -128,7 +130,7 @@ export function setupReport(question = null) {
   function setBusy(busy) {
     for (const el of [...form.elements]) if (el !== cancelButton && el !== sendButton) el.disabled = busy || state === "sent";
     sendButton.disabled = busy || state === "sent";
-    cancelButton.disabled = busy;
+    cancelButton.textContent = busy || state === "sent" ? "Close" : "Cancel";
     sendButton.setAttribute("aria-busy", String(busy));
     sendButton.textContent = busy ? "Sending…" : state === "sent" ? "Sent" : "Send";
   }
@@ -136,13 +138,6 @@ export function setupReport(question = null) {
   function open(trigger) {
     if (dialog.open) return;
     opener = trigger;
-    roundAtOpen = question ? question.round() : 0;
-    if (question) {
-      dialog.querySelector('[data-for="current"]').textContent = `This question (#${roundAtOpen})`;
-      dialog.querySelector('[data-for="previous"]').textContent = `The one before (#${roundAtOpen - 1})`;
-      if (!wanted()) fields.which.value = kindSelect.value === "question" ? "current" : "none";
-      showPreview();
-    }
     if (state === "sent" && !unseen) {
       // A new report starts empty; an unsent or failed one keeps its text.
       state = "idle";
@@ -150,10 +145,17 @@ export function setupReport(question = null) {
       kindSelect.value = question ? "question" : "bug";
       setStatus("");
       setBusy(false);
-      if (question) fields.which.value = kindSelect.value === "question" ? "current" : "none";
+    }
+    // A report that was started keeps its question too: the text is about that one, not about the one on screen now.
+    if (question && state === "idle" && !hasText()) {
+      roundAtOpen = question.round();
+      dialog.querySelector('[data-for="current"]').textContent = `This question (#${roundAtOpen})`;
+      dialog.querySelector('[data-for="previous"]').textContent = `The one before (#${roundAtOpen - 1})`;
+      if (!wanted()) fields.which.value = kindSelect.value === "question" ? "current" : "none";
       showPreview();
     }
     unseen = false;
+    for (const [button, label] of labels) button.textContent = label;
     dialog.showModal();
     (state === "idle" ? fields.kind : cancelButton).focus();
   }
@@ -181,12 +183,11 @@ export function setupReport(question = null) {
       if (response.ok) {
         const result = await response.json();
         state = "sent";
-        unseen = !dialog.open;
         setBusy(false);
         const url = typeof result.url === "string" && result.url.startsWith("https://") ? result.url : null;
         setStatus("Thank you! Your report is public: ", url ? anchor(url, "see the issue") : undefined);
-        cancelButton.textContent = "Close";
         if (dialog.open) cancelButton.focus();
+        else announce("Report sent");
         return;
       }
       const message = response.status === 400 || response.status === 413 || response.status === 429 ? (await response.text()).slice(0, 200) : "";
@@ -201,6 +202,13 @@ export function setupReport(question = null) {
     setBusy(false);
     setStatus(`${message} Your text is kept. `, anchor(fallbackUrl(), "Open GitHub's own form instead"));
     if (dialog.open) sendButton.focus();
+    else announce("Report not sent");
+  }
+
+  /** The dialog was closed while sending: the button that opens it shows how it ended, until it is opened again. */
+  function announce(message) {
+    unseen = true;
+    for (const trigger of triggers) trigger.textContent = message;
   }
 
   for (const trigger of triggers) {
@@ -214,12 +222,8 @@ export function setupReport(question = null) {
     send();
   });
   cancelButton.addEventListener("click", () => dialog.close());
-  // Escape does not close the dialog while a report is on its way.
-  dialog.addEventListener("cancel", (event) => {
-    if (state === "sending") event.preventDefault();
-  });
+  // Closing never waits for the server: the report goes on, and the game is there again at once.
   dialog.addEventListener("close", () => {
-    cancelButton.textContent = state === "sent" ? "Close" : "Cancel";
     if (opener?.isConnected) opener.focus();
   });
   fields.which?.forEach?.((radio) => radio.addEventListener("change", showPreview));

@@ -131,8 +131,8 @@ an issue in `Zilounay/10000Hours`. Players need no GitHub account, and the repor
 - **Labels** that must exist in the repository: `bug`, `enhancement`, `question-problem`, `feedback`. If one is
   missing, the issue is still created, without a label.
 - **Limits:** 40 reports a day in total and 3 per 10 minutes per visitor, counted by the `ReportLimiter` Durable Object
-  (migration `v2`). The visitor is a hash of the IP address with a random key that is thrown away every UTC day; no
-  address is stored. Every response to the browser is a plain message: no token, no GitHub error text.
+  (migration `v2`). The visitor is a hash of the IP address with a random key; both are deleted 10 minutes after the last
+  report, and no address is stored. Every response to the browser is a plain message: no token, no GitHub error text.
 - The Worker reads the question (text, item, answers, correct answer) from the published hour file at `DATA_ORIGIN`
   (`wrangler.jsonc`), not from the browser. If the file cannot be read, the issue says so.
 - Issue forms for the fallback link: `.github/ISSUE_TEMPLATE/`.

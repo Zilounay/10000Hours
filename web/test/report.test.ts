@@ -1,9 +1,9 @@
 import { env, exports } from "cloudflare:workers";
-import { runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { roundAt } from "../src/game-room";
 import { buildBody, buildTitle, handleReport, hourPath, MAX_DESCRIPTION, MAX_TITLE, parseReport, plainLine, quoted, resetPrecheck } from "../src/report";
-import { MAX_PER_DAY, MAX_PER_VISITOR, type ReportLimiter, VISITOR_WINDOW_MS } from "../src/report-limiter";
+import { MAX_PER_DAY, MAX_PER_VISITOR, type ReportLimiter, VISITOR_WINDOW_MS, visitorAddress } from "../src/report-limiter";
 
 const TOKEN = "ghp_SECRET_TOKEN_VALUE_1234567890";
 const ORIGIN = "https://10000hours.meme";
@@ -258,8 +258,28 @@ describe("rate limit", () => {
   it("does not store the IP address", async () => {
     await run(post(goodBody));
     const dump = await runInDurableObject(limiter(), async (_: ReportLimiter, state) => JSON.stringify([...(await state.storage.list()).entries()]));
+    expect(dump).toContain("v:");
     expect(dump).not.toContain("203.0.113.1");
-    expect(dump).not.toContain("203");
+  });
+
+  it("forgets the visitors, but not the day's total, once nobody is limited any more", async () => {
+    await run(post(goodBody));
+    expect(await runDurableObjectAlarm(limiter())).toBe(true);
+    const keys = await runInDurableObject(limiter(), async (_: ReportLimiter, state) => [...(await state.storage.list()).keys()]);
+    expect(keys).toEqual(["day"]);
+  });
+
+  it("holds the limit when reports arrive at the same moment", async () => {
+    const results = await Promise.all(Array.from({ length: 10 }, () => limiter().take("203.0.113.1")));
+    expect(results.filter((r) => r === "ok")).toHaveLength(MAX_PER_VISITOR);
+  });
+
+  it("counts a whole IPv6 network as one visitor", () => {
+    expect(visitorAddress("203.0.113.1")).toBe("203.0.113.1");
+    expect(visitorAddress("2001:db8:1:2:3:4:5:6")).toBe("2001:db8:1:2");
+    expect(visitorAddress("2001:0DB8:1:2::9")).toBe("2001:db8:1:2");
+    expect(visitorAddress("2001:db8::9")).toBe("2001:db8:0:0");
+    expect(visitorAddress("::1")).toBe("0:0:0:0");
   });
 
   it("stops a flood from one address in the Worker before the Durable Object", async () => {

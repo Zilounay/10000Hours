@@ -5,8 +5,8 @@ import { DurableObject } from "cloudflare:workers";
 // the Workers rate limiting binding is per location and approximate, and a global daily cap needs exact counting.
 //
 // Visitors: the Worker passes the IP address in memory (never stored). The visitor key is SHA-256(IP + a random
-// pepper), where the pepper is made here, kept only for the current UTC day and then thrown away. So the stored keys
-// cannot be turned back into addresses (not even by trying all of IPv4), and they are meaningless after the day ends.
+// pepper). The keys and the pepper are deleted 10 minutes after the last report (an alarm), and a new UTC day gets a new
+// pepper in any case. Without the pepper the keys cannot be turned back into addresses, not even by trying all of IPv4.
 export const MAX_PER_DAY = 40;
 export const MAX_PER_VISITOR = 3;
 export const VISITOR_WINDOW_MS = 10 * 60_000;
@@ -21,6 +21,17 @@ interface Pepper {
 interface Counter {
   day: string;
   count: number;
+}
+
+/** The first 64 bits of an IPv6 address: one visitor has them all, so the rest would let them count as many visitors. */
+export function visitorAddress(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.toLowerCase().split("::");
+  const groups = (part: string | undefined): string[] => (part ? part.split(":") : []);
+  const start = groups(head);
+  const end = groups(tail);
+  const all = tail === undefined ? start : [...start, ...Array<string>(Math.max(0, 8 - start.length - end.length)).fill("0"), ...end];
+  return all.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":");
 }
 
 const hex = (bytes: ArrayBuffer): string => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -40,16 +51,19 @@ export class ReportLimiter extends DurableObject<Env> {
     let pepper = await storage.get<Pepper>("pepper");
     if (pepper?.day !== day) {
       // New day: new pepper, and nothing of yesterday's visitors is kept.
-      await storage.delete([...(await storage.list({ prefix: "v:" })).keys()]);
+      await this.forgetVisitors();
       pepper = { day, value: hex(crypto.getRandomValues(new Uint8Array(16)).buffer) };
       await storage.put("pepper", pepper);
     }
+
+    // Before the counters are read: from there on only storage is awaited, which no other request can come between.
+    const text = new TextEncoder().encode(`${pepper.value}|${visitorAddress(ip)}`);
+    const key = "v:" + hex(await crypto.subtle.digest("SHA-256", text)).slice(0, 32);
 
     const counter = await storage.get<Counter>("day");
     const count = counter?.day === day ? counter.count : 0;
     if (count >= MAX_PER_DAY) return "day";
 
-    const key = "v:" + hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${pepper.value}|${ip}`))).slice(0, 32);
     const recent = ((await storage.get<number[]>(key)) ?? []).filter((t) => now - t < VISITOR_WINDOW_MS);
     if (recent.length >= MAX_PER_VISITOR) return "visitor";
 
@@ -62,7 +76,17 @@ export class ReportLimiter extends DurableObject<Env> {
 
     await storage.put(key, [...recent, now]);
     await storage.put("day", { day, count: count + 1 } satisfies Counter);
+    await storage.setAlarm(now + VISITOR_WINDOW_MS);
     return "ok";
+  }
+
+  /** 10 minutes after the last report no visitor is limited any more, so nothing about them is kept. */
+  async alarm(): Promise<void> {
+    await this.forgetVisitors();
+  }
+
+  private async forgetVisitors(): Promise<void> {
+    await this.ctx.storage.delete(["pepper", ...(await this.ctx.storage.list({ prefix: "v:" })).keys()]);
   }
 
   /** GitHub failed, so the report was not made: it does not use up the daily cap. */
