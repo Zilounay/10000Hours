@@ -133,6 +133,18 @@ public sealed class WellKnownItemTests
         Assert.Equal([slides, sights], AnswerPicker.WithoutObscurePools<QuizItem[], QuizItem>([slides, sights], item => item, _ => 1));
     }
 
+    [Fact]
+    public void The_export_counts_the_questions_with_known_and_with_only_obscure_items()
+    {
+        // The page ID says the tier: 1 known, 2 familiar, 3 obscure.
+        static GeneratedQuizQuestion Ask(params long?[] ids) =>
+            new("Which?", [.. ids.Select(id => new QuizAnswerOption("Answer", id))], 0);
+        var mix = AnswerMix.Count(
+            [Ask(1, 1, 2, 3), Ask(1, 1, 1, 1), Ask(1, 2, 2, 3), Ask(3, 3, 3, 3), Ask(null, null, null, null), null],
+            id => id == 1 ? K : id == 2 ? F : O);
+        Assert.Equal(new AnswerMix(Questions: 4, AtLeastTwoKnown: 2, FourObscure: 1), mix);
+    }
+
     // ---- The subject of a question about one item ----
 
     [Fact]

@@ -35,13 +35,14 @@ The importer retains each page's revision ID, source URL, and original statistic
 | `dotnet run -- export --out <dir>` | Writes the hour files the game reads (format: "Data contracts" in [rework-plan.md](rework-plan.md)) and copies the images they use to `images/{pageId}.{ext}` |
 | `dotnet run -- sample [count] [--category <key>]` | Prints questions for checking, from the round running now |
 | `dotnet run -- quests` | Refreshes the quests from the feed only (`sync` and `import` do it too) |
+| `dotnet run -- popularity` | Judges again how well known every item is (`sync` and `import` do it too; see "How well known an item is"). Run it after changing `popularity-overrides.json` |
 | `dotnet run -- stats <dir>` | Counts the questions per category in an exported folder |
 
 ### Which category is asked when
 
 Each category has a weight in `appsettings.json` (`Questions:Weights`; 0 turns it off). One cycle holds each category exactly that many times, spread out, and then repeats: `slot = round % (sum of weights)`. A category without a question source is left out and logged. An unknown category, a negative weight or a sum of 0 stops every command. To try a category that is off: `sample --category parts-other --Questions:Weights:parts-other=1`.
 
-Everything follows from the round number, the catalog and the weights. The cycle gives each category a running counter. That counter rotates the category's groups (for example foregrips, pistol grips, stocks, muzzle devices), then the kinds in a group (ergonomics or recoil, value or comparison), and walks each kind's pool in a fixed shuffled order, so an item is not the subject again before the rest of the pool. An hour is always worked out from its first round, so no question comes twice in an hour: the same text with the same item, or for a comparison the same text with the same four answers. If a category has nothing to ask, another one fills in; `"question": null` is written only when all of them fail.
+Everything follows from the round number, the catalog and the weights. The cycle gives each category a running counter. That counter rotates the category's groups (for example foregrips, pistol grips, stocks, muzzle devices), then the kinds in a group (ergonomics or recoil, value or comparison), and walks each kind's pool in a fixed shuffled order, so an item is not the subject again before the rest of the pool (known and obscure items are walked separately, see "Well-known items first"). An hour is always worked out from its first round, so no question comes twice in an hour: the same text with the same item, or for a comparison the same text with the same four answers. If a category has nothing to ask, another one fills in; `"question": null` is written only when all of them fail.
 
 ### What is asked
 
@@ -64,6 +65,16 @@ Items are grouped by the wiki's `type` stat, never by name, and only items of on
 | `quests` | Quests that are in the game now, in six kinds (see "Quest questions") |
 
 A type with fewer than 3 different values of a stat gives no value question, and with fewer than 4 no comparison. Never asked: the recoil of ammunition, accuracy, and items whose name shows the value ("30-round magazine" for a capacity of 30).
+
+### Well-known items first
+
+Every item has a tier, **known**, **familiar** or **obscure** (see "How well known an item is").
+
+- **Four items as answers:** at least 2 known, at most 1 obscure, never two colour variants of one item (`ItemVariants`). `AnswerPicker` fills the open places; when a pool cannot give this, it relaxes one step at a time: (known at least, obscure at most) 2/1, 1/1, 0/1, 1/2, 0/2, 0/3, 0/4. Only the colour variants are never relaxed. In a comparison the values stay at least 5% apart if possible, and the other three items are the nearest in value that give the wanted mix. A pool with fewer than 3 items that are not obscure (the pistol slides of one trader) is left out when the same kind has a better pool.
+- **One item as the subject:** obscure in 1 of 15 turns (`PoolWalk`). A kind's pool is split into the obscure items and the rest. Each part is walked in its own fixed order, so neither repeats an item before the rest of its part was asked. With fewer than 14 recognizable items the obscure ones take the extra turns, so three known items are not asked all day. A pool where the obscure items are a small share anyway is walked as one.
+- An item without a tier (a database that was never judged) counts as familiar.
+
+`export` logs the share of questions with four items that show at least 2 known ones, and how many have four obscure ones (it should be 0).
 
 ### Caliber questions
 
@@ -128,7 +139,7 @@ Six groups take equal turns (the six medkits get as many questions as the 45 foo
 
 ### Code
 
-`Questions/Sources` has one class per category. It returns groups of kinds, and a kind is a pool of subjects plus a function that makes a question about one of them. To add a category, add a source and list it in `QuestionSources`. Shared code: `QuestionSchedule` (the cycle), `QuestionRotation` (counter to group, kind and subject), `StatQuestions` (value questions and comparisons from a `StatRule`), `QuestionAnswers` (wrong answers, shuffling), `ItemTypes` (type lists and how a question names a type), `QuestionCatalog` (the loaded data).
+`Questions/Sources` has one class per category. It returns groups of kinds, and a kind is a pool of subjects plus a function that makes a question about one of them. To add a category, add a source and list it in `QuestionSources`. Shared code: `QuestionSchedule` (the cycle), `QuestionRotation` (counter to group, kind and subject), `StatQuestions` (value questions and comparisons from a `StatRule`), `QuestionAnswers` (wrong answers, shuffling), `AnswerPicker` and `PoolWalk` (well-known items first), `ItemTypes` (type lists and how a question names a type), `QuestionCatalog` (the loaded data).
 
 ## Source and update flow
 
@@ -142,9 +153,32 @@ The source is the Tarkov Wiki's MediaWiki API. The initial import creates one `W
 - its title changes (a rename shows in the category listing), or
 - `PageSkipRules.Version` is higher than the version stored in the record. Anyone who adds or changes a rule increases `Version`; the next sync then judges every older record again (one fetch of those pages) and renews or removes it.
 
-**Keys and maps (T18)** are valid items that are left out on purpose, with the reasons `key` and `map`. The rule is in `PageSkipRules`: a page that uses `Infobox key` (keycards included), or an item title with the whole word key, keys, keycard or keycards, is a key; a title with the whole word map or maps is a map. `PageSkipRules.NameExceptions` lists the four that stay (Key tool, Key case, Keycard holder case, RFID keycard encryption device). A quest is never judged by this rule. T25 puts its list of never-used item types next to it. These two reasons are judged again on the **stored** items at every sync, without downloading pages: the catalog keeps only the title, so the sync asks the wiki which pages use `Infobox key` (one listing request) and applies the rules to every tracked item. A stored item the rules exclude gets a record and becomes inactive; a record whose page no longer matches is removed and the item is active again. So a rule change takes effect on the next sync, and a database made by older code needs nothing else. If the listing request fails the sync stops and changes nothing. Published hours are not replaced, so a key or map can still appear in questions for up to 24 hours after the first run.
+**Keys and maps (T18)** are valid items that are left out on purpose, with the reasons `key` and `map`. The rule is in `PageSkipRules`: a page that uses `Infobox key` (keycards included), or an item title with the whole word key, keys, keycard or keycards, is a key; a title with the whole word map or maps is a map. `PageSkipRules.NameExceptions` lists the four that stay (Key tool, Key case, Keycard holder case, RFID keycard encryption device). A quest is never judged by this rule. The list of never-used item types is next to it (see "Never-used types" below). These two reasons are judged again on the **stored** items at every sync, without downloading pages: the catalog keeps only the title, so the sync asks the wiki which pages use `Infobox key` (one listing request) and applies the rules to every tracked item. A stored item the rules exclude gets a record and becomes inactive; a record whose page no longer matches is removed and the item is active again. So a rule change takes effect on the next sync, and a database made by older code needs nothing else. If the listing request fails the sync stops and changes nothing. Published hours are not replaced, so a key or map can still appear in questions for up to 24 hours after the first run.
 
 A successful import of the page removes its record. A page the wiki no longer lists loses its record. A failed request (HTTP error, timeout) records nothing, and neither does a page the wiki returns no content for, so those are retried. A skipped page that already has a catalog item (it lost its infobox, or a rule such as keys and maps now excludes it) becomes inactive, and `SyncActiveFlagsAsync` does not reactivate it while the record exists.
+
+**Never-used types (T25)** are valid items that no question may show, as subject or as answer: quest items, notes, audio tapes, posters, weapon camouflage, armbands, vanity helmet mods, extraction intel, BattlePass documents and every kind of loot container (`PageSkipRules.NeverUsedTypes` and the ending "loot container"; the types Container and Secure container stay). They are not skipped pages: `QuestionCatalog` filters them when it loads, and every question source, trader offer and quest reward goes through it. The type is a stored stat that a wiki edit can change, so this needs no new rule version, no download and no records, and it works at once on an older database.
+
+## How well known an item is
+
+`PopularitySync` runs in `sync` and `import`, after the quests, and as the command `popularity`. It stores `PopularityScore` and `PopularityTier` on `CatalogItems`. Questions read only the stored tier, so they follow from the catalog alone.
+
+- **Sources:** `items`, `tasks`, `barters`, `crafts` and `hideout` from Tarkov.dev. Items are matched like images and prices (game ID, then page title). `FeedUsage` counts the uses: a preset counts for its weapon, an ammo box for its rounds, and an objective that accepts any of n items counts 1/n for each.
+- **Score:** log2(1 + flea offers) + 1.2 * log2(1 + quests, barters, crafts and hideout levels) + log2(1 + weapon presets) + 0.5 when a trader sells it. An item that is never on the flea market but is used or sold gets the middle number of offers of its group.
+- **Tier:** items are ranked within a group of types, and each group has its own shares (`PopularityRanking.Groups`): 65% of the assault rifles are known, 10% of the mounts. A type that is not in the table is its own group with 25% known and 40% familiar. Colour variants share one place and one tier. Equal scores stay together. A score of 0 is always obscure.
+- **Margin:** a stored tier changes only when the score is 0.6 past the border (about 50% more offers, or a third fewer), so daily changes on the flea market do not move items. The first run has no stored tiers and uses the plain borders.
+- **Failures:** if a feed fails or is empty, or fewer than 30% of the items have flea offers (as after a wipe), the stored tiers stay and the sync only logs a warning.
+
+**Corrections** go into `src/TenThousandHours.Generator/popularity-overrides.json` and always win:
+
+```json
+{
+  "items": { "FN SCAR-L 5.56x45 assault rifle": "known" },
+  "patterns": { "*polymer foregrip*": "obscure" }
+}
+```
+
+The tiers are `known`, `familiar` and `obscure`. `items` holds page titles; a title also counts for the other colour variants, unless they have their own line. In `patterns`, `*` stands for any text; the first pattern that fits wins, after the titles. Capitals do not matter. A mistake in the file stops every command, and a line that fits no item is logged as a warning.
 
 ## Item images
 
