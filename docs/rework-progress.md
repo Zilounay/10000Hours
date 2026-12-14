@@ -17,7 +17,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T13 · todo · opus · dead sockets, late alarm
 - T14 · todo · haiku · action versions, npm scripts, 60-day schedule, .gitignore
 - T15 · done · Gil · Azure completely stopped by Gil (2026-12-14, before T10; confirmed by Gil, not checked in the portal by the coordinator)
-- T16 · todo · coordinator · remove Azure leftovers
+- T16 · todo · coordinator · remove Azure leftovers (GitHub secrets deleted 2026-12-14; left: asuid DNS record, app registration, local branches)
 - T17 · todo · sonnet · in-game icon for every item (wrong or missing images)
 - T18 · todo · sonnet · remove keys and maps (after T12)
 - T19 · todo · haiku · question ID, red wrong answer, countdown label
