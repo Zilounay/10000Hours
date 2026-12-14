@@ -1,0 +1,132 @@
+# 10000 Hours
+
+Escape from Tarkov trivia at <https://10000hours.meme>. Everyone gets the same question at the same time:
+a round lasts 20 seconds (15 s to answer, 5 s reveal), and the reveal shows how the other players voted.
+
+## Architecture
+
+```
+ Tarkov Wiki + Tarkov.dev
+            |
+            v
+ GitHub Action "Rounds" (twice a day)
+   generator: sync catalog (SQLite, kept in the Actions cache) -> export
+            |
+            | hour files, images, manifest.json (manifest last)
+            v
+ Cloudflare R2 bucket tenk-data  =  https://data.10000hours.meme
+            |
+            | GET questions and images
+            v
+        Browser  <---- static pages ----  Cloudflare Worker tenk-web = https://10000hours.meme
+     (runs the clock)                        |
+            |                                | /ws/escape-from-tarkov
+            +------ votes / results -------> GameRoom Durable Object (WebSocket hibernation)
+```
+
+- `round = floor(unixSeconds / 20)`. The generator, the client and the Durable Object all rely on this.
+- A published hour file (`rounds/escape-from-tarkov/{yyyyMMddHH}.json`, UTC) is never replaced.
+- Each run publishes up to 24 h ahead, so one late or failed run does not leave the site without questions.
+- The answer key is in the hour file. This is fine as long as there is no leaderboard.
+
+The file formats and the socket protocol are under "Data contracts" in [docs/rework-plan.md](docs/rework-plan.md).
+
+| Folder | Content |
+|---|---|
+| `src/TenThousandHours.Generator` | C# console app: importer, question generator, exporter ([catalog notes](docs/catalog-data.md)) |
+| `tests/TenThousandHours.Tests` | xUnit tests |
+| `web` | Worker and `GameRoom` (TypeScript, `src`), static client (vanilla JS, `public`) |
+| `.github/workflows` | `rounds.yml` (publish questions), `web.yml` (test and deploy the Worker) |
+
+## Local development
+
+You need the .NET 10 SDK and Node.js 22 or later.
+
+### Web only, with the production questions
+
+```powershell
+cd web
+npm ci
+npm run dev   # http://localhost:8787
+```
+
+The data bucket allows `http://localhost:8787`, so this works without the generator. Votes go to a local
+`GameRoom`, not the production one. Keep the port at 8787, otherwise the browser blocks the data requests.
+
+### With your own questions
+
+```powershell
+cd src/TenThousandHours.Generator
+dotnet run -- sync            # the first run imports the whole catalog and takes a few minutes
+dotnet run -- sample 10       # optional: print some questions
+dotnet run -- export --out ./out
+npx http-server ./out -p 8788 --cors -c-1
+```
+
+In `web/public/game.html`, set the `data-origin` meta tag to `http://localhost:8788`, then run `npm run dev`
+in `web`. **Do not commit that change**: a push to `main` that touches `web/` deploys it.
+
+`export` starts at the next full hour unless told otherwise, so add `--from` with the current UTC hour
+(format `yyyyMMddHH`) to get questions right away. It skips hour files that already exist in `out`.
+
+### Tests
+
+```powershell
+dotnet build
+dotnet test      # from the repository root
+cd web
+npm test         # type check and Worker tests
+```
+
+## Publishing questions
+
+`rounds.yml` runs at 05:17 and 17:17 UTC. To run it by hand:
+
+```powershell
+gh workflow run rounds.yml
+gh run watch
+```
+
+It is safe to run at any time: published hours are kept, and if they already reach 24 h ahead nothing is uploaded.
+A failed run shows red and GitHub sends an email.
+
+**GitHub disables scheduled workflows in a public repository after 60 days without repository activity.** If that
+happens, enable "Rounds" again on the Actions tab (or `gh workflow enable rounds.yml`) and run it once. Without it,
+the site runs out of questions within 24 h.
+
+## Deploying the web app
+
+A push to `main` that touches `web/` runs the tests and deploys (`web.yml`). To run it by hand:
+`gh workflow run web.yml`.
+
+Both workflows use these repository secrets: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`,
+`R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
+
+## Smoke checklist (production)
+
+1. <https://10000hours.meme> loads and the Tarkov button opens the game.
+2. Two browsers on two devices show the same question and countdown.
+3. After voting on both, the reveal shows percentages and the player count.
+4. Lock and unlock a phone: the status dot turns green again.
+5. `https://data.10000hours.meme/manifest.json` has a `coveredUntilUtc` at least 12 h ahead.
+
+## Costs
+
+The only fixed cost is the domain registration. Everything else is within free tiers:
+
+| Service | Use | Free tier limit to watch |
+|---|---|---|
+| Cloudflare static assets | the pages | free |
+| Cloudflare Durable Object | one vote room | 13,000 GB-s a day; a room that is awake all day uses about 10,800 |
+| Cloudflare R2 | questions and images | 10 GB stored, 10 million reads a month |
+| GitHub Actions | both workflows | free for public repositories |
+
+- Incoming WebSocket messages are billed 20:1, so 100 players voting every round is about 900 requests an hour.
+- The room stops its alarm when nobody is connected.
+- A second game room (World of Warcraft) would need the Workers Paid plan ($5 a month).
+- Hour files are kept forever. They add well under 1 GB a year.
+
+## Credits
+
+Data from the [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com) (CC BY-SA) and
+[Tarkov.dev](https://tarkov.dev). Not affiliated with Battlestate Games.
