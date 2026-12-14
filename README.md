@@ -161,6 +161,27 @@ The only fixed cost is the domain registration. Everything else is within free t
 - A second game room (World of Warcraft) would need the Workers Paid plan ($5 a month).
 - Hour files are kept forever. They add well under 1 GB a year.
 
+## Ads
+
+Ads are **off**. `web/public/ads.js` has one constant, `NITRO_SITE_ID`, and while it is empty no third-party script is
+loaded, nothing is requested and no space is visible.
+
+- When it is set, the page adds Nitro's script (`https://s.nitropay.com/ads-<id>.js`, never proxied or bundled) after the
+  first paint and creates one placement on each side of the game (`aside.ad-rail` in `game.html`). A blocked script leaves
+  the page as it was.
+- Rails show from 1425 px wide (160x600) and 1705 px (300x600), when the window is also 640 px high. They are fixed,
+  start 150 px from the game column and are reserved by the CSS, so nothing moves when an ad loads or stays empty.
+  Refresh is 30 s, only while visible, at most 240 times.
+- **Demo:** `/game?ads=demo` shows labelled boxes of the exact sizes and loads nothing from Nitro.
+- The privacy page is `/privacy` (linked from the footers; it holds Nitro's "Do Not Sell" element).
+
+To turn ads on:
+
+1. Set `NITRO_SITE_ID` in `web/public/ads.js`.
+2. Add `web/public/_redirects` with `/ads.txt https://api.nitropay.com/v1/ads-<id>.txt 301`.
+3. In Nitro's panel, turn its consent box on.
+4. After the deploy, open `/ads.txt` and check that it answers.
+
 ## Credits
 
 Data from the [Escape from Tarkov Wiki](https://escapefromtarkov.fandom.com) (CC BY-SA) and

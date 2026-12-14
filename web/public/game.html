@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://data.10000hours.meme" crossorigin>
   <link rel="stylesheet" href="/app.css">
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/ads.js"></script>
 </head>
 <body>
   <main class="game-page">
@@ -79,9 +80,12 @@
       <noscript><p>This game needs JavaScript.</p></noscript>
     </section>
   </main>
+  <!-- Side ads: reserved by app.css, invisible while empty. After the game in the DOM. -->
+  <aside class="ad-rail ad-rail-left" aria-label="Advertisement"><div id="ad-left"></div></aside>
+  <aside class="ad-rail ad-rail-right" aria-label="Advertisement"><div id="ad-right"></div></aside>
   <footer class="site-footer">
     <p>Data from the <a href="https://escapefromtarkov.fandom.com" rel="noopener">Escape from Tarkov Wiki</a> (CC BY-SA) and <a href="https://tarkov.dev" rel="noopener">Tarkov.dev</a>.</p>
-    <p>Not affiliated with Battlestate Games.</p>
+    <p>Not affiliated with Battlestate Games. <a href="/privacy">Privacy</a> <span data-ccpa-link="1"></span></p>
   </footer>
 </body>
 </html>
