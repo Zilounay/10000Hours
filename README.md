@@ -118,6 +118,27 @@ Both workflows use these repository secrets: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLAR
 4. Lock and unlock a phone: the status dot turns green again.
 5. `https://data.10000hours.meme/manifest.json` has a `coveredUntilUtc` at least 12 h ahead.
 
+## Report issue (GitHub issues)
+
+The "Report issue" form on the game page and the home page footer sends `POST /report` to the Worker, which creates
+an issue in `Zilounay/10000Hours`. Players need no GitHub account, and the report is public.
+
+- **Secret `GITHUB_TOKEN`** (Worker `tenk-web`): a fine-grained token for the `10000Hours` repository only, with only
+  **Issues: Read and write**. **It expires on 14 March 2027.** To renew: GitHub > Settings > Developer settings >
+  Fine-grained tokens, regenerate it (same repository, same permission), then in `/web` run
+  `npx wrangler secret put GITHUB_TOKEN` and paste it there (never in a chat or a file). Put the new date here. When the
+  token has expired, the form shows an error, keeps the player's text and offers GitHub's own prefilled form.
+- **Labels** that must exist in the repository: `bug`, `enhancement`, `question-problem`, `feedback`. If one is
+  missing, the issue is still created, without a label.
+- **Limits:** 40 reports a day in total and 3 per 10 minutes per visitor, counted by the `ReportLimiter` Durable Object
+  (migration `v2`). The visitor is a hash of the IP address with a random key; both are deleted 10 minutes after the last
+  report, and no address is stored. Every response to the browser is a plain message: no token, no GitHub error text.
+- The Worker reads the question (text, item, answers, correct answer) from the published hour file at `DATA_ORIGIN`
+  (`wrangler.jsonc`), not from the browser. If the file cannot be read, the issue says so.
+- Issue forms for the fallback link: `.github/ISSUE_TEMPLATE/`.
+- Local test without GitHub: `npx wrangler dev --var GITHUB_TOKEN:x --var GITHUB_API:http://localhost:9999` against a fake
+  endpoint.
+
 ## Costs
 
 The only fixed cost is the domain registration. Everything else is within free tiers:

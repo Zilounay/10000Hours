@@ -1,0 +1,16 @@
+name: Bug
+description: Something on the site does not work
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Your report is public. Do not write personal details in it.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and which device and browser?
+    validations:
+      required: true

@@ -1,0 +1,21 @@
+name: Problem with a question
+description: A question, its answers or its picture is wrong or unclear
+title: "[Question] "
+labels: ["question-problem"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Your report is public. Do not write personal details in it.
+  - type: input
+    id: question_id
+    attributes:
+      label: Question ID
+      description: "The number shown as #123456 on the question card. Click it to copy it."
+  - type: textarea
+    id: description
+    attributes:
+      label: What is wrong?
+      description: Which question, and what should it say instead?
+    validations:
+      required: true

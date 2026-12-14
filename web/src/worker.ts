@@ -1,4 +1,7 @@
+import { handleReport } from "./report";
+
 export { GameRoom } from "./game-room";
+export { ReportLimiter } from "./report-limiter";
 
 export const ALLOWED_GAMES: ReadonlySet<string> = new Set(["escape-from-tarkov"]);
 
@@ -16,6 +19,9 @@ export function isAllowedOrigin(origin: string | null, requestUrl: URL): boolean
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/report") {
+      return handleReport(request, env, (origin) => isAllowedOrigin(origin, url));
+    }
     const match = WS_PATH.exec(url.pathname);
     if (match === null) return env.ASSETS.fetch(request);
 

@@ -96,6 +96,12 @@ T27 introduces these rules. Every ticket that adds or changes a question follows
 
 Upload order: images, then hour files, then the manifest **last**, only after every image and hour file has uploaded.
 
+**Report** (T20): `POST /report`, same origin only (the Origin allowlist), `Content-Type: application/json`, body at most
+16 KiB: `{ "kind": "question"|"bug"|"idea"|"other", "title": 1-100 chars, "description": 1-4000 chars, "round": int|null, "website": "" }`.
+`round` is the question ID (at most 4320 rounds back); `website` is a hidden trap field and must be empty. Answers: 200
+`{ "url": issue link, "number": n }`; 400 (plain text, what is wrong), 403 origin, 405, 413 too big, 415, 429 (3 per 10 minutes
+per visitor, 40 a day in total), 502 GitHub failed, 503 no token. Plain text only, never GitHub's error.
+
 **WebSocket protocol** (JSON text frames; every message has a `t` field so chat can be added later):
 
 | Direction | Message | Rules |
