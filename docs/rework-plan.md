@@ -225,7 +225,7 @@ Not now. When scores arrive: hour files drop `correct`; the pipeline posts the a
 
 ## Follow-up tickets (after the T0–T8 rework)
 
-Order: T10 first (it gates the Azure shutdown). Then the code tickets, one at a time because several edit the same files: T11, T27, T21, T17, T28, T12, T18, T24, T22, T23, T26, T25, T19, T20, T13, T14. Then T15, then T16.
+Order: T10 first. Then the code tickets, one at a time because several edit the same files: T11, T27, T21, T17, T28, T12, T18, T24, T22, T23, T26, T25, T19, T20, T13, T14. Then T16. T15 is done.
 
 - Fixed dependencies: T18 needs T12; T20 needs T19; T22, T24 and T26 need T17 and T21; T23 needs T21; T25 needs T17, T18 and T21; T19, T20 and T21 need T27; T28 needs T17, T21 and T27.
 - T11 comes first because it stops a broken generator from publishing hours that can never be replaced, and T21–T26 change the generator a lot. T27 is next: it is small, players see it at once, and the later question tickets build on its wording. Then T21, because it fixes the biggest complaint (65% money questions).
@@ -242,7 +242,7 @@ The "Key rules" above still apply, including: a published hour file is never rep
 4. **[Gil]** Lock and unlock a phone: the status dot turns green again.
 5. Coordinator, in a browser (not checked during T6): the change from one UTC hour to the next, the prefetch at minute 55, returning to a hidden tab, and the reveal without percentages when no `results` arrive.
 
-- **Done when:** every item passes. A failure gets its own ticket, and T15 waits until it is fixed.
+- **Done when:** every item passes. A failure gets its own ticket.
 
 ### T11 — Publishing safety (model: Sonnet)
 
@@ -279,6 +279,8 @@ The second production run found 54 "new" pages and imported none. Pages that `Im
 - **Done when:** both workflows run green with no deprecation annotation. The push touches `web/`, so it deploys the site: tell Gil first.
 
 ### T15 — Check and stop Azure (coordinator + [Gil], after T10)
+
+**Closed 2026-12-14:** Gil stopped Azure completely. The steps below are kept for reference.
 
 The Azure CLI is not installed: use the Azure portal ([Gil] signs in; the coordinator can drive the browser).
 

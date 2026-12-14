@@ -11,12 +11,12 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T6 · done · sonnet · web/public client; two tabs checked: same question, countdown, shared percentages
 - T7 · done · haiku · web.yml; deployed to 10000hours.meme (old Azure A record 51.12.73.245 deleted with Gil's OK); page and live vote checked
 - T8 · done · sonnet · README, catalog docs, Azure workflow removed, curl smoke checks passed; Gil: browser/phone checks + delete the Azure App Service
-- T10 · todo · Gil + coordinator · production acceptance (gates T15)
+- T10 · todo · Gil + coordinator · production acceptance
 - T11 · todo · sonnet · publishing safety: upload order, empty catalog, no backfill
 - T12 · todo · sonnet · wiki sync retries skipped pages
 - T13 · todo · opus · dead sockets, late alarm
 - T14 · todo · haiku · action versions, npm scripts, 60-day schedule, .gitignore
-- T15 · todo · Gil + coordinator · check and stop Azure
+- T15 · done · Gil · Azure completely stopped by Gil (2026-12-14, before T10; confirmed by Gil, not checked in the portal by the coordinator)
 - T16 · todo · coordinator · remove Azure leftovers
 - T17 · todo · sonnet · in-game icon for every item (wrong or missing images)
 - T18 · todo · sonnet · remove keys and maps (after T12)
@@ -31,4 +31,4 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T27 · todo · sonnet · question wording, item name above the picture, no trader level, no accuracy, heavy/light bleed (after T11)
 - T28 · todo · sonnet · caliber questions offer only similar rounds, names no longer show the caliber (after T17, T21, T27)
 
-Next: T10, then T11, T27, T21, T17, T28, T12, T18, T24, T22, T23, T26, T25, T19, T20, T13, T14, T15, T16. Gil decided the weights in T21 (2026-12-14); no open questions.
+Next: T10, then T11, T27, T21, T17, T28, T12, T18, T24, T22, T23, T26, T25, T19, T20, T13, T14, T16. Gil decided the weights in T21 (2026-12-14); no open questions.
