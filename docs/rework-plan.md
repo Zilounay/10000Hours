@@ -20,6 +20,25 @@ Hosting for this project moves to Cloudflare. Azure is not used for 10000 Hours:
 - **Batches.** Each run generates the hours from `coveredUntilUtc` (taken from the manifest, or from the next full hour if there is no manifest) up to `now + 24h`. In steady state that is about 12 new hours per run, published 12 h ahead. A late or failed run therefore never leaves the site without questions.
 - **The answer key is in the hour file (v1).** This is acceptable while there are no scores. When a leaderboard is added, the key moves into the Durable Object (future ticket T9).
 
+### Question wording (decided by Gil, 2026-12-14)
+
+T27 introduces these rules. Every ticket that adds or changes a question follows them.
+
+- **A question about one item does not name it.** The text says "this" or "this backpack", and the name goes in `itemName`, which the game shows above the picture. In the answers, names stay below the pictures.
+- The name may not give the answer away: keep using `GetQuestionItemDisplayName`. A quest is not an item, so its name stays in the question.
+- **Never show a trader's loyalty level.**
+- Trader questions use exactly these texts:
+
+| Kind | Text |
+|---|---|
+| Price to buy | How much does this cost from Mechanic? |
+| Price to sell | How much can you sell this to Mechanic for? |
+| Compare, buy | What's the most expensive item from Mechanic? / What's the cheapest item from Mechanic? |
+| Compare, sell | What's the most expensive item to sell to Mechanic? / What's the cheapest item to sell to Mechanic? |
+
+- Write "heavy bleed" and "light bleed", never "h bleed" or "l bleed". This includes the detail shown at the reveal.
+- **Never ask about accuracy** (`accuracy`, `checkaccuracy`), for any kind of item.
+
 ## Target layout
 
 ```
@@ -48,7 +67,8 @@ Hosting for this project moves to Cloudflare. Azure is not used for 10000 Hours:
   "rounds": [
     {
       "round": 89012340,
-      "question": "What is the penetration of M855A1?",
+      "question": "What is the penetration of this ammo?",
+      "itemName": "M855A1",
       "image": "images/1234.png",
       "answers": [
         { "label": "44", "image": null, "detail": null },
@@ -62,6 +82,7 @@ Hosting for this project moves to Cloudflare. Azure is not used for 10000 Hours:
 
 - Every hour file has exactly 180 rounds, ordered. `round` is the absolute round number.
 - If no question can be made for a round, write `"question": null`. The client then shows a "no question this round" state.
+- `itemName` (added by T27) is the item the question is about, shown above the picture. It is `null` when the question is not about one item. Hours published before T27 do not have the field and name the item in the question, so the client must accept both. Anything that shows or copies a question outside the game shows `itemName` with it.
 - Image paths are relative to the data domain root.
 
 **Manifest**: `manifest.json`. Cache-Control: `public, max-age=60`.
@@ -204,11 +225,11 @@ Not now. When scores arrive: hour files drop `correct`; the pipeline posts the a
 
 ## Follow-up tickets (after the T0–T8 rework)
 
-Order: T10 first (it gates the Azure shutdown). Then the code tickets, one at a time because several edit the same files: T11, T21, T17, T12, T18, T24, T22, T23, T26, T25, T19, T20, T13, T14. Then T15, then T16.
+Order: T10 first (it gates the Azure shutdown). Then the code tickets, one at a time because several edit the same files: T11, T27, T21, T17, T12, T18, T24, T22, T23, T26, T25, T19, T20, T13, T14. Then T15, then T16.
 
-- Fixed dependencies: T18 needs T12; T20 needs T19; T22, T24 and T26 need T17 and T21; T23 needs T21; T25 needs T17, T18 and T21.
-- T11 comes first because it stops a broken generator from publishing hours that can never be replaced, and T21–T26 change the generator a lot. T21 is next because it fixes the biggest complaint (65% money questions).
-- T17–T20 come from Gil's first test of the live site, T21–T26 from the second (both 2026-12-14).
+- Fixed dependencies: T18 needs T12; T20 needs T19; T22, T24 and T26 need T17 and T21; T23 needs T21; T25 needs T17, T18 and T21; T19, T20 and T21 need T27.
+- T11 comes first because it stops a broken generator from publishing hours that can never be replaced, and T21–T26 change the generator a lot. T27 is next: it is small, players see it at once, and the later question tickets build on its wording. Then T21, because it fixes the biggest complaint (65% money questions).
+- T17–T20 come from Gil's first test of the live site, T21–T26 from the second and T27 from the third (all 2026-12-14).
 - Steps for Gil: check the tiers in T25, and create the token in T20. The weights in T21 are decided.
 
 The "Key rules" above still apply, including: a published hour file is never replaced.
@@ -318,7 +339,7 @@ No question may be about a key or a map, or offer one as an answer.
 ### T19 — Game screen: question ID, wrong answer, countdown label (model: Haiku)
 
 1. **Question ID.** Show `#<round>` in small muted text on the question card. The round number already identifies one question for good, because published hours never change, so the hour files need no new field. Clicking it copies it. Say in "Data contracts" that the round number is the question ID.
-2. **Look up an ID.** New generator command `question <id>`: downloads the hour file that contains the round and prints the question, the answers, the correct one, the image URLs and the UTC time. Document it in the README.
+2. **Look up an ID.** New generator command `question <id>`: downloads the hour file that contains the round and prints the question, the item name, the answers, the correct one, the image URLs and the UTC time. Document it in the README.
 3. **Remove "Choose before time runs out".** Show only the number during the question. Keep "Next question in" during the reveal, and reserve its space so nothing moves.
 4. **Wrong answer turns red.** At the reveal, if the player's choice is wrong, it changes from blue to red with a ✗ (so it does not depend on colour alone). The correct answer stays green with its ✓. Choosing nothing turns nothing red.
 
@@ -332,13 +353,13 @@ Same approach as Yeetle's Report form: see `feedback()` in `../../Yeetle/server/
 
 - A "Report issue" button on the game page and a link in the home page footer. It opens a `<dialog>`; the game keeps running behind it.
 - Fields: kind (Problem with a question / Bug / Idea / Other), title, description. Say clearly that **the report becomes a public issue on GitHub**.
-- **Keep the question the player saw.** A round lasts 20 seconds, so store the round when the dialog opens. Let the player pick that question, the one before it, or none. Show its ID and text.
+- **Keep the question the player saw.** A round lasts 20 seconds, so store the round when the dialog opens. Let the player pick that question, the one before it, or none. Show its ID, item name and text.
 - Pressing Send reacts at once ("Sending…"), then shows a link to the issue. On failure, keep the text and offer a link to GitHub's own form, already filled in.
 
 **Worker**: `POST /report` (add the path to `run_worker_first`)
 
 - Check the `Origin` with the existing allowlist, the body size and the field lengths. Accept only known kinds.
-- Create the issue in `Zilounay/10000Hours` with a matching label (`bug`, `enhancement`, and two new ones: `question-problem`, `feedback`). Add the question ID, its text and the hour file link. The Worker reads the question from the published hour file; it does not trust the client's copy.
+- Create the issue in `Zilounay/10000Hours` with a matching label (`bug`, `enhancement`, and two new ones: `question-problem`, `feedback`). Add the question ID, its text, the item name and the hour file link. The Worker reads the question from the published hour file; it does not trust the client's copy.
 - Neutralise `@name` mentions as Yeetle does, so reports notify nobody.
 - **Abuse limits:** 40 reports a day in total and 3 per 10 minutes per visitor. Yeetle counts in D1; here use a small separate Durable Object, not `GameRoom`. Do not store IP addresses in the clear. Add a hidden trap field for bots. Turnstile only if spam shows up.
 
@@ -349,7 +370,7 @@ Same approach as Yeetle's Report form: see `feedback()` in `../../Yeetle/server/
 
 - **Done when:** vitest covers validation, both limits, mentions and a GitHub failure (with GitHub faked); one real report from production creates a correct issue, which is then closed; and the fallback link opens a filled-in form. Add `POST /report` to "Data contracts".
 
-## Question rework (T21–T26)
+## Question rework (T21–T27)
 
 From Gil's second round of feedback (2026-12-14). Measured on the 4,320 questions published for that day:
 
@@ -363,7 +384,7 @@ From Gil's second round of feedback (2026-12-14). Measured on the 4,320 question
 
 **Cause:** there is no balance rule. The generator picks one (category, stat, context) group at random, and every trader × loyalty level × currency is its own group, so prices win by number.
 
-All six tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change its output only for future hours; published hours stay as they are, so Gil sees a change up to 24 h after the first "Rounds" run that includes it.
+All seven tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change its output only for future hours; published hours stay as they are, so Gil sees a change up to 24 h after the first "Rounds" run that includes it.
 
 ### T21 — Question categories with weights (model: Opus)
 
@@ -392,7 +413,7 @@ All six tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change 
 | `ammo-other` | Velocity, armor damage, bleed chance, fragmentation | 4.8% | 2 | 5.9% | 10.6 |
 | `weight` | Item weight | 3.7% | 1 | 2.9% | 5.3 |
 | `loot-xp` | Loot XP | 2.6% | 1 | 2.9% | 5.3 |
-| `parts-other` | Heat, accuracy, magazine capacity and load modifier, refresh rate, zeroing… | about 6% | 0 | 0% | 0 |
+| `parts-other` | Heat, magazine capacity and load modifier, refresh rate, zeroing… | about 6% | 0 | 0% | 0 |
 
 - Until T22, T23 and T26 are merged, `slots` and `supplies` use the few questions that exist today and `quests` is skipped: leave a category without a question source out of the cycle and log it once.
 - If a category cannot make a question for its slot, try the others in a seeded order. Write `null` only when all fail.
@@ -402,16 +423,16 @@ All six tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change 
 - `parts` covers the types Foregrip (41 items), Pistol grip (112), Stock (245), Chassis (15), Flash hider/muzzle brake (167), Suppressor (84) and Muzzle adapter (57). All other part types go to `parts-other`.
 - Compare only items of the same type (a stock with stocks), and group assault rifles, SMGs, pistols and so on separately.
 - Which stats a category may ask is an explicit list. It replaces `ExcludedStatKeys`, so an unknown wiki field (`checkaccuracy`, `mods`, `penalties`, all live today) can never become a question.
-- **Never ask about the recoil of ammunition**, in any category.
+- **Never ask about the recoil of ammunition**, in any category. Accuracy is banned too (see "Question wording").
 - Do not ask the recoil of a part whose value is 0.
 
 **3. Variety inside a category.**
 
 - The same equal rotation applies to the kinds within a category: `ammo` alternates damage and penetration; `parts` alternates ergonomics and recoil, and the four part groups.
 - Walk through a seeded shuffle of the pool instead of drawing at random, so an item is not the subject again before the rest of its pool has been used.
-- No identical question twice in one hour file.
+- No identical question twice in one hour file. Compare the text together with `itemName`: since T27, "How much does this cost from Mechanic?" is the same text for many items. For a comparison, compare the text and the set of answers.
 
-**4. Wording.** Name the type, and make recoil unambiguous (its values are negative): "Which foregrip reduces recoil the most?", "Which stock has the highest ergonomics?".
+**4. Wording.** Follow "Question wording" in the Key rules. Name the type, and make recoil unambiguous (its values are negative): "Which foregrip reduces recoil the most?", "Which stock has the highest ergonomics?", "What is the ergonomics of this foregrip?".
 
 - Extend `sample` with `--category <key>`, and add a `stats` command that prints the count per category for an exported folder.
 - Update the "Questions" section of `docs/catalog-data.md`.
@@ -419,7 +440,7 @@ All six tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change 
 
 ### T22 — Slot questions (model: Sonnet, after T17 and T21)
 
-"How many slots does X have?" and "Which backpack has the most slots?". This means the space **inside** the item, not the cells it takes in the stash.
+"How many slots does this backpack have?" and "Which backpack has the most slots?". This means the space **inside** the item, not the cells it takes in the stash.
 
 - **Why it hardly happens today:** the parser only reads "20 Slots" (rigs). Backpacks and secure containers say `4x5 grid (20 slots)`, and cases only mention it in their effect text.
 - **Source:** `properties.capacity` in Tarkov.dev's `regular/items`, which `sync` already downloads. It covers 47 backpacks, 102 rigs and 43 containers of the catalog. Store it as a stat `capacity_slots`, with T17's item matching. If the feed has no value, parse the wiki text.
@@ -453,7 +474,7 @@ All six tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change 
 
 ### T24 — Ask about the trader who pays the most (model: Sonnet, after T17 and T21)
 
-Applies to `trader-buys` only: "Which item does X pay the most for?" and "How much can you sell Y to X for?".
+Applies to `trader-buys` only: "What's the most expensive item to sell to X?", "What's the cheapest item to sell to X?" and "How much can you sell this to X for?".
 
 - **Trader choice:** for each item, the trader with the highest offer in roubles. A question uses four items that share the same best trader and are of the same type. That trader is the one in the question.
 - **Never Ref, Fence, Prapor or Skier.** Remove them before looking for the highest offer. They are 46% of these questions today.
@@ -462,7 +483,7 @@ Applies to `trader-buys` only: "Which item does X pay the most for?" and "How mu
   - Consequence: Peacekeeper is the best buyer of only 6 items, so he practically disappears from this category. He stays in `trader-sells`.
 - A question still shows the price in the currency the trader pays.
 - Rotate the traders equally, or Mechanic (2,061 items) would take over.
-- `trader-sells` keeps all its traders: their stock is what makes it interesting. Rotate trader and loyalty level there too.
+- `trader-sells` keeps all its traders: their stock is what makes it interesting. Rotate the traders there too. The question no longer shows the loyalty level (T27), so put all levels of a trader in one pool.
 - **Done when:** tests cover the conversion, the four excluded traders, the shared best trader and a tie; and an export of 24 hours contains no `trader-buys` question with an excluded trader or with a better offer elsewhere.
 
 ### T25 — Prefer well-known items (model: Opus + [Gil], after T17, T18, T21)
@@ -507,13 +528,47 @@ Fills the `supplies` category. Today it only asks about use time, uses and fuze 
 | Medkits (6) | Total HP ("durability"), most HP healed per use, use time, HP cost to stop a light or heavy bleed, "Which medkit can stop a heavy bleed?" |
 | Bandages, splints, tourniquets (8), surgical kits (2) | Number of uses, use time, what it treats, limb health left after surgery |
 | Painkillers (5) | Painkiller duration, number of uses, energy and hydration cost |
-| Stimulants (22) | "Which injector gives this effect?" and "What does X do?", from `stimEffects`. Skip injectors with no effects |
+| Stimulants (22) | "Which injector gives this effect?" and "What does this injector do?", from `stimEffects`. Skip injectors with no effects |
 | Food and drink (46) | Energy, hydration, "Which drink gives the most hydration?" |
 | Grenades (13) | Fuse time, fragments, explosion radius, contusion radius |
 
 - Rotate the six groups equally, then the kinds within a group. Compare only items of the same group; a medkit's HP is never compared with a bandage's uses.
 - Small groups have few distinct values. For a value question, take the wrong answers from the same group first, then plausible steps. Ask "highest" or "lowest" only when four items have different values. A question such as "Which can stop a heavy bleed?" needs exactly one right item among the four.
-- Energy and hydration can be negative. Word them clearly ("How much hydration does X cost?").
+- Energy and hydration can be negative. Word them clearly ("How much hydration does this cost you?").
 - Leave out values of 0 that mean "not applicable", such as the fragments of a smoke grenade.
 - The implementer may add other good questions from the same data; list them in the report with two samples each.
 - **Done when:** tests cover each group, negative values, zero values and the single right answer; and the coordinator shows Gil 5 samples per group.
+
+### T27 — Question wording and item name above the picture (model: Sonnet, after T11)
+
+From Gil's third round of feedback (2026-12-14). The rules are in "Question wording" under "Key rules"; this ticket applies them to the questions that exist today. Counts are from the 4,320 questions published for that day.
+
+**Generator**
+
+1. **Item name out of the question.** Add `itemName` to the generated question and to the hour file ("Data contracts"), and fill it for every question about one item: prices (1,296), caliber (322) and stats.
+
+   | Today | New |
+   |---|---|
+   | How much does WI-FI Camera cost from Mechanic (level 1)? | How much does this cost from Mechanic? |
+   | How much can you sell 7.62x51mm BCP FMJ to Mechanic for? | How much can you sell this to Mechanic for? |
+   | What caliber is HK UMP submachine gun? | What caliber is this? |
+   | What is the weight of Grizzly medical kit? | What is the weight of this item? |
+
+   - An item without a picture works the same way: the name stands alone above the question.
+   - T21 replaces "this item" with the type ("this foregrip").
+2. **Remove "(level X)"** from all trader questions (1,845). Without the level, an item that one trader sells at two different prices has two right answers: leave it out of that trader's questions. Today this is one item (page 13734, Therapist: 94,520 ₽ at level 2 and 208,500 ₽ at level 3). The same price at two levels is fine.
+3. **New texts for the trader comparisons** (1,499), as in the wording table. They replace "charge the most/least for" and "pay the most/least for".
+4. **No accuracy questions** (66): exclude `accuracy` and `checkaccuracy`. The stats stay in storage.
+5. **"heavy bleed chance" and "light bleed chance"** (45) for `h_bleed_chance` and `l_bleed_chance`, in the question and in the reveal detail.
+6. `sample` prints the item name.
+
+**Client** (`web/public`)
+
+- Show `itemName` as a heading above the picture in the question card, smaller than the question text. The answers keep their name below the picture.
+- Hours without the field show no heading and no empty space.
+- Set the name together with the question, so the old name never stands next to a new picture. Check the longest names at phone width.
+
+**Order of release:** the client must be live before the first hour with `itemName` starts, or players see "How much does this cost from Mechanic?" without a name. New hours start about 12 h after they are published, so one merge is enough, but the coordinator checks that the "Web" deploy is green and reminds Gil that the new texts appear up to 24 h later.
+
+- Update the "Questions" section of `docs/catalog-data.md`.
+- **Done when:** tests cover every text in the wording table, no "(level" and no accuracy question over 24 hours, both bleed names, the item with two prices, `itemName` in the hour file (filled and `null`), and that no question with an `itemName` still contains that name; and on `wrangler dev` an old and a new hour file both look right on desktop and phone widths.
