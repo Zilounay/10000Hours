@@ -150,7 +150,7 @@ public sealed class TarkovTraderPriceSyncClient(
         {
             if (!offer.TryGetProperty("trader", out var traderIdElement)
                 || traderIdElement.ValueKind != JsonValueKind.String
-                || !TryReadOfferPrice(offer, out var price, out var currency))
+                || !TryReadOfferPrice(offer, out var price, out var currency, out var priceRub))
             {
                 continue;
             }
@@ -179,6 +179,7 @@ public sealed class TarkovTraderPriceSyncClient(
                     offerDirection,
                     traderLevel,
                     currency,
+                    priceRub,
                     source = "Tarkov.dev",
                     sourceUrl = PriceSourceUrl,
                     updatedAtUtc = updatedAt
@@ -188,8 +189,19 @@ public sealed class TarkovTraderPriceSyncClient(
         }
     }
 
-    private static bool TryReadOfferPrice(JsonElement offer, out double price, out string currency)
+    /// <summary>
+    /// <paramref name="priceRub"/> is the feed's <c>priceRUB</c>: the offer in roubles at the game's own rate (about
+    /// 123 per dollar for what traders pay), kept next to the price so nothing needs a rate of its own. A rouble
+    /// offer is its own value.
+    /// </summary>
+    private static bool TryReadOfferPrice(JsonElement offer, out double price, out string currency, out double? priceRub)
     {
+        priceRub = offer.TryGetProperty("priceRUB", out var rubElement)
+            && TryReadNumber(rubElement, out var rubValue)
+            && rubValue > 0
+            && double.IsFinite(rubValue)
+                ? rubValue
+                : null;
         if (offer.TryGetProperty("price", out var priceElement)
             && TryReadNumber(priceElement, out price)
             && offer.TryGetProperty("currency", out var currencyElement)
@@ -199,6 +211,11 @@ public sealed class TarkovTraderPriceSyncClient(
             currency = currencyElement.GetString()!.ToUpperInvariant();
             if (price > 0 && double.IsFinite(price))
             {
+                if (currency == "RUB")
+                {
+                    priceRub = price;
+                }
+
                 return true;
             }
         }
@@ -209,11 +226,13 @@ public sealed class TarkovTraderPriceSyncClient(
             && double.IsFinite(price))
         {
             currency = "RUB";
+            priceRub = price;
             return true;
         }
 
         price = 0;
         currency = string.Empty;
+        priceRub = null;
         return false;
     }
 

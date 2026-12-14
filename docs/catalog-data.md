@@ -58,7 +58,8 @@ Items are grouped by the wiki's `type` stat, never by name, and only items of on
 | `slots` | Slots of chest rigs and armored chest rigs |
 | `supplies` | Use time of food and meds, fuze time and contusion radius of grenades |
 | `weight`, `loot-xp` | Any item type |
-| `trader-buys`, `trader-sells` | Trader prices, one group per trader |
+| `trader-buys` | What a trader pays you, one group per trader, asked only about the trader who pays most for the item (see "Best buyer") |
+| `trader-sells` | What a trader charges you, one group per trader |
 | `quests` | No source yet |
 
 A type with fewer than 3 different values of a stat gives no value question, and with fewer than 4 no comparison. Never asked: the recoil of ammunition, accuracy, and items whose name shows the value ("30-round magazine" for a capacity of 30).
@@ -76,6 +77,15 @@ The tile short name is `CatalogItems.FeedShortName`, filled by the image sync fr
 A question names the item type ("What is the ergonomics of this foregrip?"). Questions about one item do not name it: the hour file's `itemName` holds the name, which the game shows above the picture (`null` for comparisons; hours published before this change have no `itemName`). Recoil is worded as a reduction ("Which stock reduces recoil the most?"), because the stored values are negative.
 
 Trader questions never show the loyalty level: all levels of a trader (per currency) form one pool, and an item that the trader has at two different prices is left out of it. Texts: "How much does this cost from Mechanic?", "How much can you sell this to Mechanic for?", "What's the most expensive/cheapest item from Mechanic?", "What's the most expensive/cheapest item to sell to Mechanic?".
+
+### Best buyer (`trader-buys`)
+
+For each item the trader is the one with the highest offer **in roubles**, after removing Ref, Fence, Prapor and Skier (`TraderSource.BestBuyers`). The rouble value is the feed's own `priceRUB` (the game's rate, about 123 per dollar, but it varies per offer), stored by the price sync as `priceRub` in the offer's `ContextJson` next to the price. The rate is never hard-coded and never Peacekeeper's 168 for buying a dollar. The question shows the price in the currency the trader pays. A rouble offer is its own rouble value.
+
+- An item is left out when two traders offer the same best amount (no single best trader).
+- An item is left out when any of its offers is a foreign-currency offer without a rouble value: that is a row stored before this existed (the CI database starts there; `sync` runs before `export`, so the first sync fills it). No rate is guessed.
+- A trader gets a group only with at least 30 items (`TraderSource.MinBestBuyerPool`), and the comparison kind only with at least 30 items in types that have 4 different prices. Otherwise an equal share of the rounds would repeat the same few questions all day. In the real catalog Mechanic, Therapist, Jaeger and Ragman qualify; Peacekeeper is the best buyer of one or a few items and has no group (he stays in `trader-sells`).
+- A comparison shows four items with the same best trader and the same type.
 
 ### Code
 

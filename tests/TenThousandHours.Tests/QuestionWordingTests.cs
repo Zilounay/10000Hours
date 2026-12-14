@@ -36,7 +36,8 @@ public sealed class QuestionWordingTests : IAsyncLifetime
             new StatCategory { Key = "caliber", DisplayName = "Caliber", ValueKind = "text", ComparisonMode = "none" });
 
         var calibers = new[] { "5.56x45mm", "7.62x39mm", "9x19mm", "12/70", "5.45x39mm" };
-        for (var i = 1; i <= 16; i++)
+        // At least 30 items, the smallest pool a trader gets in "trader-buys" (T24).
+        for (var i = 1; i <= 40; i++)
         {
             var name = i == 1 ? TwoPriceName : i == 2 ? SamePriceName : $"Gadget {i}";
             var item = new CatalogItem

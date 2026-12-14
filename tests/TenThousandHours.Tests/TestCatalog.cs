@@ -63,7 +63,10 @@ internal sealed class TestCatalog : IDbContextFactory<CatalogDbContext>, IAsyncD
         return item;
     }
 
-    public void AddOffer(CatalogItem item, string trader, bool playerBuys, double price)
+    /// <param name="currency">The currency the trader pays or charges in.</param>
+    /// <param name="roubles">The feed's priceRUB. Left out, the row looks like one stored before T24.</param>
+    public void AddOffer(
+        CatalogItem item, string trader, bool playerBuys, double price, string currency = "RUB", double? roubles = null)
     {
         var direction = playerBuys ? "buy-from-trader" : "sell-to-trader";
         _stats.Add(new ItemStat
@@ -71,9 +74,11 @@ internal sealed class TestCatalog : IDbContextFactory<CatalogDbContext>, IAsyncD
             Item = item,
             StatCategoryKey = playerBuys ? "trader_buy_price" : "vendor_price",
             NumericValue = price,
-            Unit = "RUB",
-            ContextKey = $"trader:{trader}:{direction}:RUB:level:any",
-            ContextJson = JsonSerializer.Serialize(new { traderName = trader })
+            Unit = currency,
+            ContextKey = $"trader:{trader}:{direction}:{currency}:level:any",
+            ContextJson = roubles is { } value
+                ? JsonSerializer.Serialize(new { traderName = trader, priceRub = value })
+                : JsonSerializer.Serialize(new { traderName = trader })
         });
     }
 
