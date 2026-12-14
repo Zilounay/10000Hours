@@ -510,7 +510,7 @@ public sealed class ItemImageTests : IAsyncLifetime
             .Where(stat => stat.StatCategoryKey == "vendor_price")
             .Select(stat => stat.ItemPageId)
             .Distinct()
-            .ToListAsync();
+            .ToListAsync(TestContext.Current.CancellationToken);
         Assert.Equal([gun.PageId, bolt.PageId], priced.Order().ToArray());
     }
 }
