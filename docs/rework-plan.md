@@ -204,12 +204,12 @@ Not now. When scores arrive: hour files drop `correct`; the pipeline posts the a
 
 ## Follow-up tickets (after the T0–T8 rework)
 
-Order: T10 first (it gates the Azure shutdown). Then the code tickets, one at a time because several edit the same files: T11, T21, T17, T12, T18, T24, T22, T23, T25, T19, T20, T13, T14. Then T15, then T16.
+Order: T10 first (it gates the Azure shutdown). Then the code tickets, one at a time because several edit the same files: T11, T21, T17, T12, T18, T24, T22, T23, T26, T25, T19, T20, T13, T14. Then T15, then T16.
 
-- Fixed dependencies: T18 needs T12; T20 needs T19; T22 and T24 need T17 and T21; T23 needs T21; T25 needs T17, T18 and T21.
-- T11 comes first because it stops a broken generator from publishing hours that can never be replaced, and T21–T25 change the generator a lot. T21 is next because it fixes the biggest complaint (65% money questions).
-- T17–T20 come from Gil's first test of the live site, T21–T25 from the second (both 2026-12-14).
-- Steps for Gil: confirm the weights before T21 starts (otherwise the proposal is used), check the tiers in T25, and create the token in T20.
+- Fixed dependencies: T18 needs T12; T20 needs T19; T22, T24 and T26 need T17 and T21; T23 needs T21; T25 needs T17, T18 and T21.
+- T11 comes first because it stops a broken generator from publishing hours that can never be replaced, and T21–T26 change the generator a lot. T21 is next because it fixes the biggest complaint (65% money questions).
+- T17–T20 come from Gil's first test of the live site, T21–T26 from the second (both 2026-12-14).
+- Steps for Gil: check the tiers in T25, and create the token in T20. The weights in T21 are decided.
 
 The "Key rules" above still apply, including: a published hour file is never replaced.
 
@@ -349,7 +349,7 @@ Same approach as Yeetle's Report form: see `feedback()` in `../../Yeetle/server/
 
 - **Done when:** vitest covers validation, both limits, mentions and a GitHub failure (with GitHub faked); one real report from production creates a correct issue, which is then closed; and the fallback link opens a filled-in form. Add `POST /report` to "Data contracts".
 
-## Question rework (T21–T25)
+## Question rework (T21–T26)
 
 From Gil's second round of feedback (2026-12-14). Measured on the 4,320 questions published for that day:
 
@@ -363,7 +363,7 @@ From Gil's second round of feedback (2026-12-14). Measured on the 4,320 question
 
 **Cause:** there is no balance rule. The generator picks one (category, stat, context) group at random, and every trader × loyalty level × currency is its own group, so prices win by number.
 
-All five tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change its output only for future hours; published hours stay as they are, so Gil sees a change up to 24 h after the first "Rounds" run that includes it.
+All six tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change its output only for future hours; published hours stay as they are, so Gil sees a change up to 24 h after the first "Rounds" run that includes it.
 
 ### T21 — Question categories with weights (model: Opus)
 
@@ -371,29 +371,30 @@ All five tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change
 
 - The weights live in `appsettings.json` (`Questions:Weights`), so changing them needs no code. A weight of 0 turns a category off.
 - `slot = round % (sum of weights)`. Everything must still follow from the round number and the catalog alone: no stored state.
-- Spread a category over the cycle instead of asking it in one block (Q S A Q S M, not Q Q S S A M).
-- Keep the sum a divisor of 180, so every hour has exactly the same mix. Refuse to start on an unknown category name, a negative weight or a sum of 0. Log a warning if the sum does not divide 180.
+- **Spread each category over the cycle**, never in a block. The two money categories count as one family, and so do the two ammo categories. With the weights below, at least 5 other questions fit between two of the same category and at least 2 between two of the same family (checked with a prototype: smooth weighted round-robin, trying several start offsets and keeping the best spread). The spread must also hold where one cycle meets the next.
+- The cycle follows the absolute round number and runs on across hours, so its length does not have to divide 180. Hours differ slightly in their mix; every full cycle is exact.
+- Refuse to start on an unknown category name, a negative weight or a sum of 0.
 
-**Weights — proposal, [Gil] confirms or changes.** Sum 20: one cycle lasts 6 min 40 s.
+**Weights — decided by Gil (2026-12-14).** Sum 34: one cycle lasts 11 min 20 s.
 
-| Key | Questions | Today | Weight | Per hour |
-|---|---|---|---|---|
-| `ammo` | Damage and penetration | 0.9% | 4 | 36 |
-| `parts` | Ergonomics and recoil: foregrips, pistol grips, stocks, muzzle devices | 1.7% | 3 | 27 |
-| `quests` | Quests (T23) | 0% | 3 | 27 |
-| `slots` | Slots inside backpacks, rigs, armored rigs and cases (T22) | 0.4% | 2 | 18 |
-| `weapons` | Weapon ergonomics, rate of fire, range | 2.8% with grenades | 2 | 18 |
-| `armor` | Armor class, durability, ricochet | 3.4% | 2 | 18 |
-| `trader-buys` | What a trader pays you (T24) | 22.0% | 1 | 9 |
-| `trader-sells` | What a trader charges you | 42.7% | 1 | 9 |
-| `caliber` | Caliber of weapons and magazines | 7.5% | 1 | 9 |
-| `supplies` | Meds, food and grenades: use time, uses, fuze time | 1.0% without grenades | 1 | 9 |
-| `ammo-other` | Velocity, armor damage, bleed chance, fragmentation | 4.8% | 0 | 0 |
-| `weight` | Item weight | 3.7% | 0 | 0 |
-| `loot-xp` | Loot XP | 2.6% | 0 | 0 |
-| `parts-other` | Heat, accuracy, magazine capacity and load modifier, refresh rate, zeroing… | about 6% | 0 | 0 |
+| Key | Questions | Share before | Weight | Share | Per hour (average) |
+|---|---|---|---|---|---|
+| `ammo` | Damage and penetration | 0.9% | 5 | 14.7% | 26.5 |
+| `parts` | Ergonomics and recoil: foregrips, pistol grips, stocks, muzzle devices | 1.7% | 5 | 14.7% | 26.5 |
+| `quests` | Quests (T23) | 0% | 3 | 8.8% | 15.9 |
+| `armor` | Armor class, durability, ricochet | 3.4% | 3 | 8.8% | 15.9 |
+| `trader-buys` | What a trader pays you (T24) | 22.0% | 3 | 8.8% | 15.9 |
+| `trader-sells` | What a trader charges you | 42.7% | 3 | 8.8% | 15.9 |
+| `slots` | Slots inside backpacks, rigs, armored rigs and cases (T22) | 0.4% | 2 | 5.9% | 10.6 |
+| `weapons` | Weapon ergonomics, rate of fire, range | 2.8% with grenades | 2 | 5.9% | 10.6 |
+| `caliber` | Caliber of weapons and magazines | 7.5% | 2 | 5.9% | 10.6 |
+| `supplies` | Meds, food and grenades (T26) | 1.0% without grenades | 2 | 5.9% | 10.6 |
+| `ammo-other` | Velocity, armor damage, bleed chance, fragmentation | 4.8% | 2 | 5.9% | 10.6 |
+| `weight` | Item weight | 3.7% | 1 | 2.9% | 5.3 |
+| `loot-xp` | Loot XP | 2.6% | 1 | 2.9% | 5.3 |
+| `parts-other` | Heat, accuracy, magazine capacity and load modifier, refresh rate, zeroing… | about 6% | 0 | 0% | 0 |
 
-- Until T22 and T23 are merged, `slots` uses the few questions that exist today and `quests` is skipped: leave a category without a question source out of the cycle and log it once.
+- Until T22, T23 and T26 are merged, `slots` and `supplies` use the few questions that exist today and `quests` is skipped: leave a category without a question source out of the cycle and log it once.
 - If a category cannot make a question for its slot, try the others in a seeded order. Write `null` only when all fail.
 
 **2. The category comes from the item's type, not its name.** The wiki's `type` stat is reliable; the current name patterns drop every pistol grip and mix stocks, magazines and mounts into "gear".
@@ -414,7 +415,7 @@ All five tickets edit `QuizQuestionGenerator.cs`: run them one at a time. Change
 
 - Extend `sample` with `--category <key>`, and add a `stats` command that prints the count per category for an exported folder.
 - Update the "Questions" section of `docs/catalog-data.md`.
-- **Done when:** tests cover the exact count per cycle and per hour, the spread, the fallback, invalid weights, determinism, every part type, and no ammo recoil over 24 hours; and the coordinator shows Gil the `stats` output of a 24-hour export and 10 samples per category.
+- **Done when:** tests cover the exact count per cycle, the spread (also across the cycle boundary and between families), the fallback, invalid weights, determinism, every part type, and no ammo recoil over 24 hours; and the coordinator shows Gil the `stats` output of a 24-hour export and 10 samples per category.
 
 ### T22 — Slot questions (model: Sonnet, after T17 and T21)
 
@@ -494,3 +495,25 @@ Split the items into **known**, **familiar** and **obscure**. Store the tier in 
 **4. [Gil] calibrates.** `popularity-overrides.json` in the repo forces a tier for an item or a name pattern, and always wins. The coordinator gives Gil a page with about 120 items (image, name, proposed tier), mostly near the borders; Gil corrects the tiers. Corrections go into the file, and a pattern in them goes into the score.
 
 - **Done when:** tests cover the score, the rules, the relaxing and the overrides; Gil has checked the page; and an export of 24 hours has no question with 4 obscure items and prints the share with at least 2 known ones.
+
+### T26 — Meds, food and grenade questions (model: Sonnet, after T17 and T21)
+
+Fills the `supplies` category. Today it only asks about use time, uses and fuze time.
+
+**Source:** `properties` in Tarkov.dev's `regular/items`, with T17's item matching. Store each value as a stat during the price sync.
+
+| Items | What to ask |
+|---|---|
+| Medkits (6) | Total HP ("durability"), most HP healed per use, use time, HP cost to stop a light or heavy bleed, "Which medkit can stop a heavy bleed?" |
+| Bandages, splints, tourniquets (8), surgical kits (2) | Number of uses, use time, what it treats, limb health left after surgery |
+| Painkillers (5) | Painkiller duration, number of uses, energy and hydration cost |
+| Stimulants (22) | "Which injector gives this effect?" and "What does X do?", from `stimEffects`. Skip injectors with no effects |
+| Food and drink (46) | Energy, hydration, "Which drink gives the most hydration?" |
+| Grenades (13) | Fuse time, fragments, explosion radius, contusion radius |
+
+- Rotate the six groups equally, then the kinds within a group. Compare only items of the same group; a medkit's HP is never compared with a bandage's uses.
+- Small groups have few distinct values. For a value question, take the wrong answers from the same group first, then plausible steps. Ask "highest" or "lowest" only when four items have different values. A question such as "Which can stop a heavy bleed?" needs exactly one right item among the four.
+- Energy and hydration can be negative. Word them clearly ("How much hydration does X cost?").
+- Leave out values of 0 that mean "not applicable", such as the fragments of a smoke grenade.
+- The implementer may add other good questions from the same data; list them in the report with two samples each.
+- **Done when:** tests cover each group, negative values, zero values and the single right answer; and the coordinator shows Gil 5 samples per group.
