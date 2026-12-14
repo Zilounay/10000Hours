@@ -74,7 +74,8 @@ T27 introduces these rules. Every ticket that adds or changes a question follows
         { "label": "44", "image": null, "detail": null },
         { "label": "…",  "image": "images/987.png", "detail": "Weight: 3.1 kg" }
       ],
-      "correct": 2
+      "correct": 2,
+      "category": "ammo"
     }
   ]
 }
@@ -83,6 +84,7 @@ T27 introduces these rules. Every ticket that adds or changes a question follows
 - Every hour file has exactly 180 rounds, ordered. `round` is the absolute round number.
 - If no question can be made for a round, write `"question": null`. The client then shows a "no question this round" state.
 - `itemName` (added by T27) is the item the question is about, shown above the picture. It is `null` when the question is not about one item. Hours published before T27 do not have the field and name the item in the question, so the client must accept both. Anything that shows or copies a question outside the game shows `itemName` with it.
+- `category` (added by T21) is the question category, a key of `Questions:Weights`. It is for the `stats` command; the client ignores it. It is `null` without a question, and hours published before T21 do not have it.
 - Image paths are relative to the data domain root.
 
 **Manifest**: `manifest.json`. Cache-Control: `public, max-age=60`.

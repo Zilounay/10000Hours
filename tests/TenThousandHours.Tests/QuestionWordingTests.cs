@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using TenThousandHours.Data;
+using TenThousandHours.Questions;
 using TenThousandHours.Services;
 using Xunit;
 
@@ -24,6 +25,7 @@ public sealed class QuestionWordingTests : IAsyncLifetime
         await db.Database.MigrateAsync();
 
         db.StatCategories.AddRange(
+            new StatCategory { Key = "type", DisplayName = "Type", ValueKind = "text", ComparisonMode = "none" },
             new StatCategory { Key = "weight", DisplayName = "Weight", CanonicalUnit = "kg" },
             new StatCategory { Key = "accuracy", DisplayName = "Accuracy" },
             new StatCategory { Key = "checkaccuracy", DisplayName = "Check accuracy" },
@@ -46,11 +48,10 @@ public sealed class QuestionWordingTests : IAsyncLifetime
                 IsActive = true
             };
             db.CatalogItems.Add(item);
+            AddType(db, item, "Assault rifle");
             AddStat(db, item, "weight", i * 0.37, "kg");
             AddStat(db, item, "accuracy", 40 + i, null);
             AddStat(db, item, "checkaccuracy", 50 + i, null);
-            AddStat(db, item, "h_bleed_chance", 10 + i, "%");
-            AddStat(db, item, "l_bleed_chance", 5 + i, "%");
             db.ItemStats.Add(new ItemStat
             {
                 Item = item,
@@ -73,9 +74,27 @@ public sealed class QuestionWordingTests : IAsyncLifetime
             AddTrader(db, item, "vendor_price", "sell-to-trader", null, 3_000 * i);
         }
 
+        for (var i = 101; i <= 116; i++)
+        {
+            var round = new CatalogItem
+            {
+                PageId = i,
+                SourcePage = new WikiSourcePage { PageId = i, Title = $"Cartridge {i}", EntityKind = "item" },
+                Name = $"Cartridge {i}",
+                CategoryKey = "ammunition",
+                IsActive = true
+            };
+            db.CatalogItems.Add(round);
+            AddType(db, round, "Round");
+            AddStat(db, round, "accuracy", i, null);
+            AddStat(db, round, "checkaccuracy", i, null);
+            AddStat(db, round, "h_bleed_chance", i - 90, "%");
+            AddStat(db, round, "l_bleed_chance", i - 95, "%");
+        }
+
         await db.SaveChangesAsync();
 
-        var generator = new QuizQuestionGenerator(_factory);
+        var generator = TestCatalog.CreateGenerator(_factory);
         var questions = new List<GeneratedQuizQuestion>();
         for (long round = 100_000; round < 104_000; round++)
         {
@@ -99,6 +118,9 @@ public sealed class QuestionWordingTests : IAsyncLifetime
 
         return ValueTask.CompletedTask;
     }
+
+    private static void AddType(CatalogDbContext db, CatalogItem item, string type) =>
+        db.ItemStats.Add(new ItemStat { Item = item, StatCategoryKey = "type", TextValue = type });
 
     private static void AddStat(CatalogDbContext db, CatalogItem item, string key, double value, string? unit) =>
         db.ItemStats.Add(new ItemStat
@@ -173,7 +195,7 @@ public sealed class QuestionWordingTests : IAsyncLifetime
             .OfType<string>();
         Assert.DoesNotContain(texts, text => Regex.IsMatch(text, @"\b[hl] bleed", RegexOptions.IgnoreCase));
         Assert.Contains(_questions.SelectMany(question => question.Answers), answer =>
-            answer.RevealDetail is { } detail && detail.Contains("heavy bleed chance"));
+            answer.RevealDetail is { } detail && detail.StartsWith("Heavy bleed chance: "));
     }
 
     [Fact]
@@ -202,7 +224,7 @@ public sealed class QuestionWordingTests : IAsyncLifetime
         Assert.NotEmpty(withImageOrValue);
         Assert.All(withImageOrValue, question => Assert.False(string.IsNullOrWhiteSpace(question.ItemName)));
         Assert.Contains(_questions, question => question.Question == "What caliber is this?" && question.ItemName is not null);
-        Assert.Contains(_questions, question => question.Question.StartsWith("What is the weight of this item?"));
+        Assert.Contains(_questions, question => question.Question == "What is the weight of this assault rifle?");
 
         var comparisons = _questions.Where(question => !question.Question.Contains("this")).ToArray();
         Assert.NotEmpty(comparisons);

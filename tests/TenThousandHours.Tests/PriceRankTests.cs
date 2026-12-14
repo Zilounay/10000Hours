@@ -1,4 +1,4 @@
-using TenThousandHours.Services;
+using TenThousandHours.Questions;
 using Xunit;
 
 namespace TenThousandHours.Tests;
@@ -15,7 +15,7 @@ public sealed class PriceRankTests
         var ranks = new int[4];
         for (var seed = 0; seed < 1000; seed++)
         {
-            var (prices, correctIndex) = QuizQuestionGenerator.BuildPriceChoices(price, currency, new Random(seed));
+            var (prices, correctIndex) = QuestionAnswers.BuildPriceChoices(price, currency, new Random(seed));
             Assert.Equal(4, prices.Length);
             Assert.Equal(4, prices.Distinct().Count());
             Assert.Equal(prices.Order().ToArray(), prices);
@@ -34,7 +34,7 @@ public sealed class PriceRankTests
     {
         for (var seed = 0; seed < 200; seed++)
         {
-            var (prices, correctIndex) = QuizQuestionGenerator.BuildPriceChoices(1, "RUB", new Random(seed));
+            var (prices, correctIndex) = QuestionAnswers.BuildPriceChoices(1, "RUB", new Random(seed));
             Assert.Equal(4, prices.Distinct().Count());
             Assert.InRange(correctIndex, 0, 3);
         }

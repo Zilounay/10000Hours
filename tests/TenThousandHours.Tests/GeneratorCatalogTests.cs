@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using TenThousandHours.Data;
-using TenThousandHours.Services;
+using TenThousandHours.Questions;
 using Xunit;
 
 namespace TenThousandHours.Tests;
@@ -20,6 +20,7 @@ public sealed class GeneratorCatalogTests : IAsyncLifetime
         db.StatCategories.AddRange(
             new StatCategory { Key = "weight", DisplayName = "Weight", CanonicalUnit = "kg" },
             new StatCategory { Key = "damage", DisplayName = "Damage" },
+            new StatCategory { Key = "type", DisplayName = "Type", ValueKind = "text", ComparisonMode = "none" },
             new StatCategory { Key = "caliber", DisplayName = "Caliber", ValueKind = "text", ComparisonMode = "none" });
 
         for (var i = 1; i <= 30; i++)
@@ -33,6 +34,7 @@ public sealed class GeneratorCatalogTests : IAsyncLifetime
                 IsActive = i <= 25
             };
             db.CatalogItems.Add(item);
+            db.ItemStats.Add(new ItemStat { Item = item, StatCategoryKey = "type", TextValue = "Round" });
             db.ItemStats.Add(new ItemStat
             {
                 Item = item,
@@ -69,8 +71,8 @@ public sealed class GeneratorCatalogTests : IAsyncLifetime
     [Fact]
     public async Task Same_seed_and_catalog_give_identical_questions()
     {
-        var first = new QuizQuestionGenerator(_factory);
-        var second = new QuizQuestionGenerator(_factory);
+        var first = TestCatalog.CreateGenerator(_factory);
+        var second = TestCatalog.CreateGenerator(_factory);
 
         var generated = 0;
         for (long round = 89_000_000; round < 89_000_150; round++)
@@ -92,7 +94,7 @@ public sealed class GeneratorCatalogTests : IAsyncLifetime
     [Fact]
     public async Task Different_rounds_give_different_questions()
     {
-        var generator = new QuizQuestionGenerator(_factory);
+        var generator = TestCatalog.CreateGenerator(_factory);
         var seen = new HashSet<string>();
         for (long round = 1; round <= 50; round++)
         {
@@ -105,7 +107,7 @@ public sealed class GeneratorCatalogTests : IAsyncLifetime
     [Fact]
     public async Task Inactive_items_never_appear_in_questions()
     {
-        var generator = new QuizQuestionGenerator(_factory);
+        var generator = TestCatalog.CreateGenerator(_factory);
         for (long round = 0; round < 300; round++)
         {
             var question = await generator.GenerateAsync("escape-from-tarkov", round, TestContext.Current.CancellationToken);

@@ -1,0 +1,134 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using TenThousandHours.Data;
+
+namespace TenThousandHours.Questions;
+
+/// <summary>An active catalog item with its stats (by stat key).</summary>
+public sealed record QuizItem(
+    long PageId,
+    string Name,
+    string? ShortName,
+    string Type,
+    bool HasImage,
+    IReadOnlyDictionary<string, double> Numbers,
+    IReadOnlyDictionary<string, string> Texts)
+{
+    /// <summary>The page id, as the key for <see cref="QuestionKind.Create{T}"/>.</summary>
+    public string Key => PageId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The picture to show with the item, or null when it has none.</summary>
+    public long? ImagePageId => HasImage ? PageId : null;
+}
+
+/// <param name="PlayerBuys">True: what the trader charges. False: what the trader pays.</param>
+public sealed record TraderOffer(QuizItem Item, string Trader, bool PlayerBuys, double Price, string Currency);
+
+/// <summary>Everything questions are made of, loaded once. The lists have a fixed order.</summary>
+public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyList<TraderOffer> Offers)
+{
+    private const string TraderPaysStatKey = "vendor_price";
+    private const string TraderChargesStatKey = "trader_buy_price";
+
+    /// <summary>Items without a type (ammo packs) are left out: nothing can be compared or named by type.</summary>
+    public static async Task<QuestionCatalog> LoadAsync(IDbContextFactory<CatalogDbContext> dbContextFactory)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync();
+        var stats = await dbContext.ItemStats
+            .AsNoTracking()
+            .Where(stat => stat.Item.IsActive
+                && stat.StatCategoryKey != TraderPaysStatKey
+                && stat.StatCategoryKey != TraderChargesStatKey)
+            .OrderBy(stat => stat.ItemPageId)
+            .ThenBy(stat => stat.StatCategoryKey)
+            .ThenBy(stat => stat.ContextKey)
+            .Select(stat => new
+            {
+                stat.ItemPageId,
+                stat.StatCategoryKey,
+                stat.NumericValue,
+                Text = stat.OriginalValue ?? stat.TextValue
+            })
+            .ToListAsync();
+        var statsByItem = stats.ToLookup(stat => stat.ItemPageId);
+
+        var rows = await dbContext.CatalogItems
+            .AsNoTracking()
+            .Where(item => item.IsActive)
+            .OrderBy(item => item.PageId)
+            .Select(item => new { item.PageId, item.Name, item.ShortName, HasImage = item.ImageStorageKey != null })
+            .ToListAsync();
+        var items = new List<QuizItem>(rows.Count);
+        foreach (var row in rows)
+        {
+            var numbers = new Dictionary<string, double>(StringComparer.Ordinal);
+            var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var stat in statsByItem[row.PageId])
+            {
+                if (stat.NumericValue is { } number)
+                {
+                    numbers.TryAdd(stat.StatCategoryKey, number);
+                }
+
+                if (!string.IsNullOrWhiteSpace(stat.Text))
+                {
+                    texts.TryAdd(stat.StatCategoryKey, stat.Text.Trim());
+                }
+            }
+
+            if (texts.TryGetValue("type", out var type))
+            {
+                items.Add(new QuizItem(
+                    row.PageId, row.Name, row.ShortName, ItemTypes.Normalize(type), row.HasImage, numbers, texts));
+            }
+        }
+
+        return new QuestionCatalog(items, await LoadOffersAsync(dbContext, items));
+    }
+
+    private static async Task<IReadOnlyList<TraderOffer>> LoadOffersAsync(
+        CatalogDbContext dbContext,
+        IReadOnlyList<QuizItem> items)
+    {
+        var rows = await dbContext.ItemStats
+            .AsNoTracking()
+            .Where(stat => stat.Item.IsActive
+                && (stat.StatCategoryKey == TraderPaysStatKey || stat.StatCategoryKey == TraderChargesStatKey)
+                && stat.NumericValue > 0
+                && stat.ContextKey.StartsWith("trader:"))
+            .OrderBy(stat => stat.ItemPageId)
+            .ThenBy(stat => stat.StatCategoryKey)
+            .ThenBy(stat => stat.ContextKey)
+            .Select(stat => new
+            {
+                stat.ItemPageId,
+                stat.StatCategoryKey,
+                Price = stat.NumericValue!.Value,
+                stat.Unit,
+                stat.ContextJson
+            })
+            .ToListAsync();
+
+        var itemsById = items.ToDictionary(item => item.PageId);
+        return rows
+            .Where(row => itemsById.ContainsKey(row.ItemPageId))
+            .Select(row => (Row: row, Trader: GetTraderName(row.ContextJson)))
+            .Where(offer => offer.Trader is not null)
+            .Select(offer => new TraderOffer(
+                itemsById[offer.Row.ItemPageId],
+                offer.Trader!,
+                offer.Row.StatCategoryKey == TraderChargesStatKey,
+                offer.Row.Price,
+                offer.Row.Unit ?? string.Empty))
+            .ToArray();
+    }
+
+    private static string? GetTraderName(string contextJson)
+    {
+        using var document = JsonDocument.Parse(contextJson);
+        return document.RootElement.TryGetProperty("traderName", out var traderName)
+            && traderName.ValueKind == JsonValueKind.String
+                ? traderName.GetString()
+                : null;
+    }
+}

@@ -29,17 +29,54 @@ The importer retains each page's revision ID, source URL, and original statistic
 
 ## Questions
 
-`dotnet run -- export --out <dir>` turns the catalog into the hour files the game reads (format: "Data contracts" in [rework-plan.md](rework-plan.md)). `dotnet run -- sample [count]` prints questions for checking. If no question can be made for a round, for example with an empty catalog, it is written with `"question": null`.
+| Command | Purpose |
+|---|---|
+| `dotnet run -- export --out <dir>` | Writes the hour files the game reads (format: "Data contracts" in [rework-plan.md](rework-plan.md)) and copies the images they use to `images/{pageId}.{ext}` |
+| `dotnet run -- sample [count] [--category <key>]` | Prints questions for checking, from the round running now |
+| `dotnet run -- stats <dir>` | Counts the questions per category in an exported folder |
 
-Questions about one item do not name it: the text says "this" (or "this item") and the hour file's `itemName` holds the name, which the game shows above the picture (`null` for comparisons; hours published before this change have no `itemName`). Trader questions never show the loyalty level: all levels of a trader (per currency) form one pool, and an item that the trader sells at two different prices is left out of that pool. Texts: "How much does this cost from Mechanic?", "How much can you sell this to Mechanic for?", "What's the most/cheapest item from Mechanic?", "What's the most expensive/cheapest item to sell to Mechanic?". Accuracy stats (`accuracy`, `checkaccuracy`) are never asked about; bleed chances read "heavy bleed chance" and "light bleed chance".
+### Which category is asked when
 
-The question generator creates numeric stat-value questions and highest/lowest comparisons, sampling close distractors and only comparing matching item categories, stat keys, units, and contexts. Exam XP, checkmodifier, durability burn, and cooling stats remain in storage but are excluded from questions. Weapon-mod questions are limited to muzzle devices, foregrips, and sights/scopes; other weapon mods are omitted from stat and price questions. Answer order is deterministic per game and round. Comparison results show the measured stat for every item. The export copies the images its questions use to `images/{pageId}.{ext}`.
+Each category has a weight in `appsettings.json` (`Questions:Weights`; 0 turns it off). One cycle holds each category exactly that many times, spread out, and then repeats: `slot = round % (sum of weights)`. A category without a question source is left out and logged. An unknown category, a negative weight or a sum of 0 stops every command. To try a category that is off: `sample --category parts-other --Questions:Weights:parts-other=1`.
+
+Everything follows from the round number, the catalog and the weights. The cycle gives each category a running counter. That counter rotates the category's groups (for example foregrips, pistol grips, stocks, muzzle devices), then the kinds in a group (ergonomics or recoil, value or comparison), and walks each kind's pool in a fixed shuffled order, so an item is not the subject again before the rest of the pool. An hour is always worked out from its first round, so no question comes twice in an hour: the same text with the same item, or for a comparison the same text with the same four answers. If a category has nothing to ask, another one fills in; `"question": null` is written only when all of them fail.
+
+### What is asked
+
+Items are grouped by the wiki's `type` stat, never by name, and only items of one type are compared. Items without a type (ammo packs) are not used. Only the stats listed in a source are asked, so an unknown wiki field never becomes a question.
+
+| Category | Questions |
+|---|---|
+| `ammo` | Damage (per pellet for buckshot) and penetration of rounds, slugs and buckshot |
+| `ammo-other` | Bullet velocity, armor damage, heavy and light bleed chance, fragmentation chance |
+| `parts` | Ergonomics and recoil of foregrips, pistol grips, stocks and chassis, muzzle devices (flash hiders and muzzle brakes, suppressors, muzzle adapters). Parts with a recoil of 0 are left out of the recoil questions |
+| `parts-other` | Ergonomics and recoil of the other parts, heat, magazine capacity and load speed, refresh rate, zeroing. Off |
+| `armor` | Armor class (for vests and armored rigs: of the default plates), durability, ricochet chance of helmets |
+| `weapons` | Ergonomics, rate of fire (automatic guns only), effective range |
+| `caliber` | Caliber of weapons and magazines |
+| `slots` | Slots of chest rigs and armored chest rigs |
+| `supplies` | Use time of food and meds, fuze time and contusion radius of grenades |
+| `weight`, `loot-xp` | Any item type |
+| `trader-buys`, `trader-sells` | Trader prices, one group per trader |
+| `quests` | No source yet |
+
+A type with fewer than 3 different values of a stat gives no value question, and with fewer than 4 no comparison. Never asked: the recoil of ammunition, accuracy, and items whose name shows the value ("30-round magazine" for a capacity of 30).
+
+### Wording
+
+A question names the item type ("What is the ergonomics of this foregrip?"). Questions about one item do not name it: the hour file's `itemName` holds the name, which the game shows above the picture (`null` for comparisons; hours published before this change have no `itemName`). Recoil is worded as a reduction ("Which stock reduces recoil the most?"), because the stored values are negative.
+
+Trader questions never show the loyalty level: all levels of a trader (per currency) form one pool, and an item that the trader has at two different prices is left out of it. Texts: "How much does this cost from Mechanic?", "How much can you sell this to Mechanic for?", "What's the most expensive/cheapest item from Mechanic?", "What's the most expensive/cheapest item to sell to Mechanic?".
+
+### Code
+
+`Questions/Sources` has one class per category. It returns groups of kinds, and a kind is a pool of subjects plus a function that makes a question about one of them. To add a category, add a source and list it in `QuestionSources`. Shared code: `QuestionSchedule` (the cycle), `QuestionRotation` (counter to group, kind and subject), `StatQuestions` (value questions and comparisons from a `StatRule`), `QuestionAnswers` (wrong answers, shuffling), `ItemTypes` (type lists and how a question names a type), `QuestionCatalog` (the loaded data).
 
 ## Source and update flow
 
 The source is the Tarkov Wiki's MediaWiki API. The initial import creates one `WikiSourcePages` row for each successfully parsed item or quest page, recording its page ID, revision ID, timestamp, and canonical URL.
 
-Trader offers come from Tarkov.dev's public JSON data: [`regular/items`](https://json.tarkov.dev/regular/items) provides `sellToTrader` offers (what a trader pays the player) and `buyFromTrader` offers (what the player pays a trader), while [`regular/traders_en`](https://json.tarkov.dev/regular/traders_en) maps trader IDs to English names. Prices are matched using the Wiki infobox `node` ID and Tarkov.dev item ID. The source currency is retained (for example, Peacekeeper prices are shown in USD); converted RUB values are used only when the source currency amount is unavailable. Purchase offers retain their minimum trader level. Ref buyback offers are omitted from quiz questions. Each successful sync replaces the stored trader-offer rows as one database transaction; an unavailable or malformed feed does not erase the previous prices. The initial Wiki import and daily update both refresh prices. To refresh prices without re-importing the Wiki, run:
+Trader offers come from Tarkov.dev's public JSON data: [`regular/items`](https://json.tarkov.dev/regular/items) provides `sellToTrader` offers (what a trader pays the player) and `buyFromTrader` offers (what the player pays a trader), while [`regular/traders_en`](https://json.tarkov.dev/regular/traders_en) maps trader IDs to English names. Prices are matched using the Wiki infobox `node` ID and Tarkov.dev item ID. The source currency is retained (for example, Peacekeeper prices are shown in USD); converted RUB values are used only when the source currency amount is unavailable. Purchase offers retain their minimum trader level. What Ref pays is never asked. Each successful sync replaces the stored trader-offer rows as one database transaction; an unavailable or malformed feed does not erase the previous prices. The initial Wiki import and daily update both refresh prices. To refresh prices without re-importing the Wiki, run:
 
 ```powershell
 dotnet run -- prices

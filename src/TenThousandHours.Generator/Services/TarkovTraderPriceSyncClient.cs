@@ -1,5 +1,6 @@
 using System.Text.Json;
 using TenThousandHours.Data;
+using TenThousandHours.Questions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
