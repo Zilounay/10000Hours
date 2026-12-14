@@ -33,6 +33,9 @@ public sealed record Manifest(
     SortedDictionary<string, ManifestGame> Games,
     string GeneratedAtUtc);
 
+/// <summary>Thrown when too many rounds of an hour have no question; nothing has been written.</summary>
+public sealed class EmptyCatalogException(string message) : Exception(message);
+
 public sealed record ExportResult(int HoursWritten, int HoursSkipped, int ImagesCopied, DateTime? CoveredUntilUtc);
 
 /// <summary>
@@ -47,6 +50,9 @@ public sealed class RoundExporter(
     public const int RoundSeconds = 20;
     public const int QuestionSeconds = 15;
     public const int RoundsPerHour = 3600 / RoundSeconds;
+
+    /// <summary>An hour with more empty rounds than this (10% of the hour) is not published.</summary>
+    public const int MaxEmptyRoundsPerHour = RoundsPerHour / 10;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -83,7 +89,8 @@ public sealed class RoundExporter(
         var start = from is { } explicitFrom
             ? CeilToHour(explicitFrom)
             : manifestCoveredUntilUtc is { } covered
-                ? CeilToHour(covered)
+                // After an outage the hours in between are not back-filled: start at the hour running now.
+                ? covered < nowUtc ? FloorToHour(nowUtc) : CeilToHour(covered)
                 : CeilToHour(nowUtc);
         var end = FloorToHour(until ?? nowUtc.AddHours(24));
         return start >= end ? null : (start, end);
@@ -157,11 +164,10 @@ public sealed class RoundExporter(
 
         var (start, end) = range.Value;
         var roundsDirectory = Path.Combine(outputDirectory, "rounds", GameSlug);
-        Directory.CreateDirectory(roundsDirectory);
 
-        var hoursWritten = 0;
+        // Step 1: generate every missing hour in memory and check it. Nothing is written until all of them pass.
+        var pending = new List<(DateTime Hour, string Path, List<GeneratedQuizQuestion?> Questions)>();
         var hoursSkipped = 0;
-        var imagesCopied = 0;
         for (var hour = start; hour < end; hour = hour.AddHours(1))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -180,6 +186,24 @@ public sealed class RoundExporter(
                 questions.Add(await generator.GenerateAsync(GameSlug, firstRound + index, cancellationToken));
             }
 
+            var empty = questions.Count(question => question is null);
+            if (empty > MaxEmptyRoundsPerHour)
+            {
+                throw new EmptyCatalogException(
+                    $"Hour {FormatUtc(hour)} has {empty} of {RoundsPerHour} rounds without a question "
+                    + $"(more than {MaxEmptyRoundsPerHour} allowed). The catalog is empty or broken; nothing was written.");
+            }
+
+            pending.Add((hour, hourPath, questions));
+        }
+
+        // Step 2: write images and hour files.
+        Directory.CreateDirectory(roundsDirectory);
+        var hoursWritten = 0;
+        var imagesCopied = 0;
+        foreach (var (hour, hourPath, questions) in pending)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             var pageIds = questions
                 .Where(question => question is not null)
                 .SelectMany(question => question!.Answers.Select(answer => answer.ItemPageId)
