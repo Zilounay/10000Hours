@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Root of the question files, images and manifest. Override locally to test against your own export. -->
+  <meta name="data-origin" content="https://data.10000hours.meme">
+  <title>Escape from Tarkov - 10000 Hours</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="preconnect" href="https://data.10000hours.meme" crossorigin>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main class="game-page">
+    <!-- The markup below is its own placeholder: app.js only patches these nodes. -->
+    <section class="game-panel" id="game" data-view="loading" data-phase="question">
+      <a class="back-link" href="/">Choose a game</a>
+      <h1>Escape from Tarkov</h1>
+
+      <div class="round-status">
+        <span class="score">Score <b id="score">0</b> · Streak <b id="streak">0</b></span>
+        <span class="status">
+          <span id="phase">Question</span>
+          <span class="dot" id="dot" data-state="connecting" role="img" aria-label="Connecting" title="Connecting"></span>
+        </span>
+      </div>
+
+      <div class="question-card">
+        <div class="question-image" id="question-image" hidden></div>
+        <p class="question-text" id="question"><span class="bar"></span><span class="bar short"></span></p>
+      </div>
+
+      <div class="countdown-block" id="countdown-block">
+        <p class="countdown-label" id="countdown-label">Choose before time runs out</p>
+        <p class="countdown" id="countdown" role="timer" aria-live="off">&ndash;</p>
+      </div>
+
+      <div class="answer-list" id="answers">
+        <button class="answer-choice" type="button" disabled aria-pressed="false">
+          <span class="answer-image" hidden></span>
+          <span class="answer-label"><span class="bar"></span></span>
+          <span class="answer-detail" hidden></span>
+          <span class="answer-percent" hidden></span>
+        </button>
+        <button class="answer-choice" type="button" disabled aria-pressed="false">
+          <span class="answer-image" hidden></span>
+          <span class="answer-label"><span class="bar"></span></span>
+          <span class="answer-detail" hidden></span>
+          <span class="answer-percent" hidden></span>
+        </button>
+        <button class="answer-choice" type="button" disabled aria-pressed="false">
+          <span class="answer-image" hidden></span>
+          <span class="answer-label"><span class="bar"></span></span>
+          <span class="answer-detail" hidden></span>
+          <span class="answer-percent" hidden></span>
+        </button>
+        <button class="answer-choice" type="button" disabled aria-pressed="false">
+          <span class="answer-image" hidden></span>
+          <span class="answer-label"><span class="bar"></span></span>
+          <span class="answer-detail" hidden></span>
+          <span class="answer-percent" hidden></span>
+        </button>
+      </div>
+
+      <p class="info" id="info" aria-live="polite"></p>
+      <noscript><p>This game needs JavaScript.</p></noscript>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <p>Data from the <a href="https://escapefromtarkov.fandom.com" rel="noopener">Escape from Tarkov Wiki</a> (CC BY-SA) and <a href="https://tarkov.dev" rel="noopener">Tarkov.dev</a>.</p>
+    <p>Not affiliated with Battlestate Games.</p>
+  </footer>
+</body>
+</html>

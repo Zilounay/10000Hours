@@ -2,10 +2,25 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>10000 Hours</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-  <!-- Placeholder so wrangler can serve ./public. The real client is ticket T6. -->
-  <p>10000 Hours is coming soon.</p>
+  <main class="landing-page">
+    <h1 class="landing-title">10000 Hours</h1>
+    <div class="game-options">
+      <a class="game-button tarkov-button" href="/game">Escape from Tarkov</a>
+      <div class="game-button warcraft-button is-soon">
+        <span>World of Warcraft</span>
+        <span class="soon">Coming soon</span>
+      </div>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <p>Data from the <a href="https://escapefromtarkov.fandom.com" rel="noopener">Escape from Tarkov Wiki</a> (CC BY-SA) and <a href="https://tarkov.dev" rel="noopener">Tarkov.dev</a>.</p>
+    <p>Not affiliated with Battlestate Games.</p>
+  </footer>
 </body>
 </html>
