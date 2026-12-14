@@ -27,13 +27,17 @@
       </div>
 
       <div class="question-card">
+        <div class="question-id-row">
+          <button class="question-id" id="question-id" type="button" aria-label="Copy question ID">#</button>
+          <span class="sr-only" id="question-id-status" aria-live="polite"></span>
+        </div>
         <p class="question-item" id="question-item" hidden></p>
         <div class="question-image" id="question-image" hidden></div>
         <p class="question-text" id="question"><span class="bar"></span><span class="bar short"></span></p>
       </div>
 
       <div class="countdown-block" id="countdown-block">
-        <p class="countdown-label" id="countdown-label">Choose before time runs out</p>
+        <p class="countdown-label" id="countdown-label">Next question in</p>
         <p class="countdown" id="countdown" role="timer" aria-live="off">&ndash;</p>
       </div>
 
@@ -43,24 +47,28 @@
           <span class="answer-label"><span class="bar"></span></span>
           <span class="answer-detail" hidden></span>
           <span class="answer-percent" hidden></span>
+          <span class="answer-mark" hidden><span class="answer-mark-icon" aria-hidden="true"></span><span class="answer-mark-text sr-only"></span></span>
         </button>
         <button class="answer-choice" type="button" disabled aria-pressed="false">
           <span class="answer-image" hidden></span>
           <span class="answer-label"><span class="bar"></span></span>
           <span class="answer-detail" hidden></span>
           <span class="answer-percent" hidden></span>
+          <span class="answer-mark" hidden><span class="answer-mark-icon" aria-hidden="true"></span><span class="answer-mark-text sr-only"></span></span>
         </button>
         <button class="answer-choice" type="button" disabled aria-pressed="false">
           <span class="answer-image" hidden></span>
           <span class="answer-label"><span class="bar"></span></span>
           <span class="answer-detail" hidden></span>
           <span class="answer-percent" hidden></span>
+          <span class="answer-mark" hidden><span class="answer-mark-icon" aria-hidden="true"></span><span class="answer-mark-text sr-only"></span></span>
         </button>
         <button class="answer-choice" type="button" disabled aria-pressed="false">
           <span class="answer-image" hidden></span>
           <span class="answer-label"><span class="bar"></span></span>
           <span class="answer-detail" hidden></span>
           <span class="answer-percent" hidden></span>
+          <span class="answer-mark" hidden><span class="answer-mark-icon" aria-hidden="true"></span><span class="answer-mark-text sr-only"></span></span>
         </button>
       </div>
 

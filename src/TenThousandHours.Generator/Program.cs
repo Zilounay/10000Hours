@@ -10,7 +10,7 @@ using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-const string usage = "Usage: dotnet run -- <import|sync|prices|quests|popularity|images|sample [count] [--category <key>]|stats <dir>|export --out <dir> [--from <utc hour>] [--until <utc hour>] [--manifest <path or url>]>";
+const string usage = "Usage: dotnet run -- <import|sync|prices|quests|popularity|images|sample [count] [--category <key>]|stats <dir>|export --out <dir> [--from <utc hour>] [--until <utc hour>] [--manifest <path or url>]|question <id> [--origin <url>]>";
 
 if (args.Length == 0 || !IsKnownCommand(args[0]))
 {
@@ -115,6 +115,8 @@ try
         case "images":
             await job.SyncImagesAsync(CancellationToken.None);
             break;
+        case "question":
+            return await RunQuestionAsync(args, builder.Configuration);
     }
 
     return 0;
@@ -126,7 +128,7 @@ catch (Exception exception)
 }
 
 static bool IsKnownCommand(string value) =>
-    value is "import" or "sync" or "prices" or "quests" or "popularity" or "images" or "sample" or "stats" or "export";
+    value is "import" or "sync" or "prices" or "quests" or "popularity" or "images" or "sample" or "stats" or "export" or "question";
 
 static async Task RunExportAsync(IServiceProvider services, IConfiguration configuration, string contentRoot)
 {
@@ -150,6 +152,84 @@ static async Task RunExportAsync(IServiceProvider services, IConfiguration confi
         ? $"Exported {result.HoursWritten} hour(s) ({result.HoursSkipped} already existed), "
             + $"{result.ImagesCopied} image(s) copied. Covered until {RoundExporter.FormatUtc(covered)}."
         : "Nothing to export.");
+}
+
+// Looks up one question by its ID (its round number) in the published hour files. Exit codes: 0 found, 1 not found
+// or the download failed, 2 the ID is not an ID.
+static async Task<int> RunQuestionAsync(string[] args, IConfiguration configuration)
+{
+    long round;
+    try
+    {
+        round = QuestionLookup.ParseRoundId(FindPositional(args));
+    }
+    catch (ArgumentException exception)
+    {
+        Console.Error.WriteLine(exception.Message);
+        Console.Error.WriteLine("Usage: dotnet run -- question <id> [--origin <url>]   (quote the ID: \"#89860830\")");
+        return 2;
+    }
+
+    var origin = string.IsNullOrWhiteSpace(configuration["origin"]) ? QuestionLookup.DefaultOrigin : configuration["origin"]!;
+    if (!Uri.TryCreate(origin, UriKind.Absolute, out var originUri) || originUri.Scheme is not ("http" or "https"))
+    {
+        Console.Error.WriteLine($"--origin must be an http or https URL, not \"{origin}\".");
+        return 2;
+    }
+
+    var url = QuestionLookup.HourFileUrl(origin, round);
+    using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("10000Hours/1.0 (+https://10000hours.meme)");
+    HourFile? file;
+    try
+    {
+        file = await QuestionLookup.FetchHourAsync(client, url, CancellationToken.None);
+    }
+    catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException or TaskCanceledException)
+    {
+        Console.Error.WriteLine($"Could not read question #{round} from {url}: {exception.Message}");
+        return 1;
+    }
+
+    if (file is null)
+    {
+        Console.Error.WriteLine(
+            $"Question #{round} is not published yet: the hour starting {RoundExporter.FormatUtc(QuestionLookup.HourStartUtc(round))} "
+            + $"has no file at {url} (404).");
+        return 1;
+    }
+
+    var entry = file.Rounds.FirstOrDefault(candidate => candidate.Round == round);
+    if (entry is null)
+    {
+        Console.Error.WriteLine($"Question #{round} is missing from its hour file {url}.");
+        return 1;
+    }
+
+    foreach (var line in QuestionLookup.Format(round, entry, origin))
+    {
+        Console.WriteLine(line);
+    }
+
+    return 0;
+}
+
+// The first argument after the command that is not an option or an option's value.
+static string? FindPositional(string[] args)
+{
+    for (var index = 1; index < args.Length; index++)
+    {
+        if (args[index] == "--origin")
+        {
+            index++;
+        }
+        else if (!args[index].StartsWith("--", StringComparison.Ordinal))
+        {
+            return args[index];
+        }
+    }
+
+    return null;
 }
 
 static DateTime? ParseUtcHour(string? value, string name)
