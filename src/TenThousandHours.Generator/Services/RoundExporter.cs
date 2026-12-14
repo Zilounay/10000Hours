@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -281,7 +282,11 @@ public sealed class RoundExporter(
             mix.FourObscure);
     }
 
-    /// <summary>Maps page id to its "images/{pageId}.{ext}" path, only for images that exist on disk.</summary>
+    /// <summary>
+    /// Maps page id to its "images/{pageId}.{ext}?v={hash}" path, only for images that exist on disk. The file keeps its
+    /// name when its picture changes, and Cloudflare and the browsers keep a copy for a day. The content hash gives a
+    /// changed picture a new address, so nobody sees the old one.
+    /// </summary>
     private async Task<IReadOnlyDictionary<long, string>> ResolveImagesAsync(
         long[] pageIds,
         string imageDirectory,
@@ -302,9 +307,11 @@ public sealed class RoundExporter(
         foreach (var key in keys)
         {
             var fileName = Path.GetFileName(key.ImageStorageKey!);
-            if (File.Exists(Path.Combine(imageDirectory, fileName)))
+            var filePath = Path.Combine(imageDirectory, fileName);
+            if (File.Exists(filePath))
             {
-                result[key.PageId] = "images/" + fileName;
+                var version = ImageVersion(await File.ReadAllBytesAsync(filePath, cancellationToken));
+                result[key.PageId] = $"images/{fileName}?v={version}";
             }
             else
             {
@@ -315,6 +322,9 @@ public sealed class RoundExporter(
         return result;
     }
 
+    /// <summary>The first 8 hex digits of the SHA-256 of the image.</summary>
+    public static string ImageVersion(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content))[..8];
+
     private static int CopyImages(IEnumerable<string> imagePaths, string imageDirectory, string outputDirectory)
     {
         var targetDirectory = Path.Combine(outputDirectory, "images");
@@ -322,7 +332,7 @@ public sealed class RoundExporter(
         var copied = 0;
         foreach (var path in imagePaths)
         {
-            var fileName = Path.GetFileName(path);
+            var fileName = Path.GetFileName(path.Split('?')[0]);
             var source = new FileInfo(Path.Combine(imageDirectory, fileName));
             var target = new FileInfo(Path.Combine(targetDirectory, fileName));
             if (target.Exists && target.Length == source.Length)

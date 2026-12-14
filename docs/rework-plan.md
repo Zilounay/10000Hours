@@ -69,10 +69,10 @@ T27 introduces these rules. Every ticket that adds or changes a question follows
       "round": 89012340,
       "question": "What is the penetration of this ammo?",
       "itemName": "M855A1",
-      "image": "images/1234.png",
+      "image": "images/1234.png?v=1f0c9a3e",
       "answers": [
         { "label": "44", "image": null, "detail": null },
-        { "label": "…",  "image": "images/987.png", "detail": "Weight: 3.1 kg" }
+        { "label": "…",  "image": "images/987.png?v=7be2d410", "detail": "Weight: 3.1 kg" }
       ],
       "correct": 2,
       "category": "ammo"
@@ -85,7 +85,7 @@ T27 introduces these rules. Every ticket that adds or changes a question follows
 - If no question can be made for a round, write `"question": null`. The client then shows a "no question this round" state.
 - `itemName` (added by T27) is the item the question is about, shown above the picture. It is `null` when the question is not about one item. Hours published before T27 do not have the field and name the item in the question, so the client must accept both. Anything that shows or copies a question outside the game shows `itemName` with it.
 - `category` (added by T21) is the question category, a key of `Questions:Weights`. It is for the `stats` command; the client ignores it. It is `null` without a question, and hours published before T21 do not have it.
-- Image paths are relative to the data domain root.
+- Image paths are relative to the data domain root. `?v=` (T29) is the start of the SHA-256 of the picture: the file in R2 keeps its name when its picture changes, and Cloudflare and browsers keep a copy for a day, so only a new address shows the new picture at once. R2 ignores it. Hours published before T29 do not have it.
 - The **round number is the question ID** (T19): `#<round>` is shown with each question and `question <id>` in the generator looks it up. Published hours never change, so the ID never changes.
 
 **Manifest**: `manifest.json`. Cache-Control: `public, max-age=60`.
