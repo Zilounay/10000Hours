@@ -23,7 +23,18 @@ public sealed record QuizItem(
 }
 
 /// <param name="PlayerBuys">True: what the trader charges. False: what the trader pays.</param>
-public sealed record TraderOffer(QuizItem Item, string Trader, bool PlayerBuys, double Price, string Currency);
+/// <param name="Roubles">
+/// The offer in roubles, the feed's own <c>priceRUB</c> (what makes offers in different currencies comparable).
+/// A rouble offer is its own value. Null for a foreign-currency offer stored before the sync kept the value:
+/// nothing may guess a rate for it.
+/// </param>
+public sealed record TraderOffer(
+    QuizItem Item,
+    string Trader,
+    bool PlayerBuys,
+    double Price,
+    string Currency,
+    double? Roubles = null);
 
 /// <summary>Everything questions are made of, loaded once. The lists have a fixed order.</summary>
 public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyList<TraderOffer> Offers)
@@ -113,23 +124,36 @@ public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyLis
         var itemsById = items.ToDictionary(item => item.PageId);
         return rows
             .Where(row => itemsById.ContainsKey(row.ItemPageId))
-            .Select(row => (Row: row, Trader: GetTraderName(row.ContextJson)))
-            .Where(offer => offer.Trader is not null)
-            .Select(offer => new TraderOffer(
-                itemsById[offer.Row.ItemPageId],
-                offer.Trader!,
-                offer.Row.StatCategoryKey == TraderChargesStatKey,
-                offer.Row.Price,
-                offer.Row.Unit ?? string.Empty))
+            .Select(row => (Row: row, Context: ReadContext(row.ContextJson)))
+            .Where(offer => offer.Context.Trader is not null)
+            .Select(offer =>
+            {
+                var currency = offer.Row.Unit ?? string.Empty;
+                return new TraderOffer(
+                    itemsById[offer.Row.ItemPageId],
+                    offer.Context.Trader!,
+                    offer.Row.StatCategoryKey == TraderChargesStatKey,
+                    offer.Row.Price,
+                    currency,
+                    offer.Context.PriceRub
+                        ?? (string.Equals(currency, "RUB", StringComparison.OrdinalIgnoreCase) ? offer.Row.Price : null));
+            })
             .ToArray();
     }
 
-    private static string? GetTraderName(string contextJson)
+    private static (string? Trader, double? PriceRub) ReadContext(string contextJson)
     {
         using var document = JsonDocument.Parse(contextJson);
-        return document.RootElement.TryGetProperty("traderName", out var traderName)
-            && traderName.ValueKind == JsonValueKind.String
-                ? traderName.GetString()
+        var root = document.RootElement;
+        var trader = root.TryGetProperty("traderName", out var traderName) && traderName.ValueKind == JsonValueKind.String
+            ? traderName.GetString()
+            : null;
+        double? priceRub = root.TryGetProperty("priceRub", out var rub)
+            && rub.ValueKind == JsonValueKind.Number
+            && rub.TryGetDouble(out var value)
+            && value > 0
+                ? value
                 : null;
+        return (trader, priceRub);
     }
 }
