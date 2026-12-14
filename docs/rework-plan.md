@@ -201,3 +201,73 @@ Vanilla JS (ES modules, no framework, no build step) in `/web/public`:
 ### T9 — (future) Hidden answer key + leaderboard
 
 Not now. When scores arrive: hour files drop `correct`; the pipeline posts the answer keys to the room through an authenticated admin route; the room sends `correct` with `results` and validates scores.
+
+## Follow-up tickets (after the T0–T8 rework)
+
+Order: T10 first (it gates the Azure shutdown). T11–T14 are independent code tickets. Then T15, then T16.
+The "Key rules" above still apply, including: a published hour file is never replaced.
+
+### T10 — Production acceptance (coordinator + [Gil])
+
+1. Coordinator: the first scheduled "Rounds" run (05:17 or 17:17 UTC) is green and `coveredUntilUtc` is at least 12 h ahead.
+2. **[Gil]** `https://10000hours.meme` loads and the Tarkov button opens the game.
+3. **[Gil]** Two devices show the same question and countdown; after voting on both, the reveal shows percentages and "2 players".
+4. **[Gil]** Lock and unlock a phone: the status dot turns green again.
+5. Coordinator, in a browser (not checked during T6): the change from one UTC hour to the next, the prefetch at minute 55, returning to a hidden tab, and the reveal without percentages when no `results` arrive.
+
+- **Done when:** every item passes. A failure gets its own ticket, and T15 waits until it is fixed.
+
+### T11 — Publishing safety (model: Sonnet)
+
+1. **Images before hours.** `rounds.yml` uploads hour files first, so a failed image upload can leave a published hour with missing images. New order: images, then hour files, then the manifest.
+2. **Never publish an empty catalog.** A sync that succeeds with an empty or broken catalog would publish permanent hours full of `"question": null`. `export` must exit non-zero and write nothing if more than 10% of the rounds of any hour have no question.
+3. **No backfill after an outage.** If `coveredUntilUtc` is in the past, `export` starts at the current hour (which players need), not at `coveredUntilUtc`.
+4. Update the upload order and the "Batches" rule in this file.
+
+- **Done when:** tests cover 2 and 3, and a dispatched run is green without replacing any published hour.
+
+### T12 — Wiki sync retries the same pages every run (model: Sonnet)
+
+The second production run found 54 "new" pages and imported none. Pages that `ImportPagesAsync` skips (no usable infobox, not a quest page) are not recorded, so discovery likely offers them again each time.
+
+- Confirm the cause, and log why each page is skipped.
+- Record skipped pages so they are retried only when the wiki page changes. Keep transient failures retryable.
+- Remove the unused `WikiSync:DailyRunHourUtc` option.
+- **Done when:** tests cover skip, unchanged and changed, and a second `sync` in a row offers none of the skipped pages.
+
+### T13 — Vote socket robustness (model: Opus)
+
+1. **Dead connections look connected.** Add a ping/pong: `setWebSocketAutoResponse` in the room (it does not wake the object); the client pings every 30 s and reconnects if no answer arrives within 10 s. Check the request cost against "Budget" and add the messages to the protocol table.
+2. **Very late alarm.** If the alarm fires after the next round has started, the previous round's results can be skipped and a socket that already sent something in the new round loses its old vote. Keep the previous round's vote until its results are sent.
+
+- **Done when:** vitest covers both, and on `wrangler dev` a client with a silently dropped connection reconnects by itself.
+
+### T14 — Workflow and build housekeeping (model: Haiku)
+
+- Update the actions that GitHub reports as targeting the deprecated Node.js 20 (`actions/checkout`, `cache`, `setup-dotnet`, `setup-node`) to current major versions.
+- Approve the `esbuild` and `workerd` install scripts in `web/package.json`, so npm 11 and later stop warning.
+- Keep the schedule alive: GitHub disables it after 60 days without repository activity. Add a step to `rounds.yml` that re-enables the workflow (`gh workflow enable`, with `actions: write`), and update the README.
+- Add `.idea/` to `.gitignore`.
+- **Done when:** both workflows run green with no deprecation annotation. The push touches `web/`, so it deploys the site: tell Gil first.
+
+### T15 — Check and stop Azure (coordinator + [Gil], after T10)
+
+The Azure CLI is not installed: use the Azure portal ([Gil] signs in; the coordinator can drive the browser).
+
+1. **Check, change nothing:** list the resource group of App Service `10000hours` (Sweden Central): the App Service plan and its pricing tier, any other app on that plan, databases, storage, and the cost of the last 30 days.
+2. **Check whether anything is worth keeping:** app settings, connection strings, and files on the app (for example `App_Data`). The catalog itself is rebuilt by the pipeline.
+3. Report what exists, what costs money and what is safe to remove.
+4. **[Gil] decides.** Then stop the app. Stopping does **not** stop billing for a paid plan.
+5. After Gil confirms again, delete the app, and the plan if nothing else uses it. Deletion is permanent.
+
+- **Done when:** the Azure cost analysis shows nothing still being billed for this project.
+
+### T16 — Remove Azure leftovers (coordinator, after T15)
+
+Confirm each deletion with Gil. It cannot be undone, and it ends the quick way back to Azure.
+
+- Cloudflare DNS: the `asuid` TXT record. Keep `www` (it redirects to the site) and `data`.
+- GitHub secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`.
+- **[Gil]** The Azure app registration (OIDC) used by the old deploy, and its role assignment.
+- Local merged `rework/*` branches. Leave `Luna-Review` alone unless Gil says otherwise.
+- **Done when:** none of the above remains, the site still loads and a "Rounds" run is still green.
