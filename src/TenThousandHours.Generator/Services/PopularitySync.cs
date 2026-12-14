@@ -60,7 +60,7 @@ public sealed class PopularitySync(
                 && !PageSkipRules.IsNeverUsedType(type))
             .Select(item => CreateInput(item, types[item.PageId], matcher.FeedItemFor(item.PageId), usage))
             .ToArray();
-        var matched = inputs.Count(input => input.InFeed);
+        var matched = inputs.Count(input => matcher.FeedItemFor(input.PageId) is not null);
         var offered = inputs.Count(input => input.FleaOffers > 0);
         if (matched == 0 || offered < matched * MinShareWithOffers)
         {
@@ -105,7 +105,6 @@ public sealed class PopularitySync(
             item.PageId,
             item.Name,
             type,
-            feedItem is not null,
             feedItem is not null
                 && feedItem.Json.TryGetProperty("lastOfferCount", out var offers)
                 && offers.ValueKind == JsonValueKind.Number

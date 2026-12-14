@@ -5,13 +5,11 @@ namespace TenThousandHours.Services;
 
 /// <summary>What the feeds say about one catalog item.</summary>
 /// <param name="FleaOffers">Offers on the flea market at the last scan; null when it is never offered there.</param>
-/// <param name="InFeed">False when no feed item matches the catalog item.</param>
 /// <param name="Previous">The stored tier; null the first time.</param>
 public sealed record PopularityInput(
     long PageId,
     string Name,
     string Type,
-    bool InFeed,
     double? FleaOffers,
     bool SoldByTrader,
     ItemUses Uses,
@@ -159,14 +157,15 @@ public static class PopularityRanking
     /// <summary>
     /// Every doubling of the offers, of the uses (quests, barters, crafts, hideout levels) or of the presets counts about
     /// the same. An item that cannot be sold on the flea market has no offers to count (Altyn, Secure container Kappa): it
-    /// gets the middle value of its group, as long as anything else in the feeds uses it.
+    /// gets the middle value of its group, as long as a trader sells it or anything in the feeds really uses it.
     /// </summary>
     internal static double Score(PopularityInput item, double typicalOffers)
     {
         var rest = UsesWeight * Math.Log2(1 + item.Uses.Total)
             + PresetsWeight * Math.Log2(1 + item.Uses.Presets)
             + (item.SoldByTrader ? TraderBonus : 0);
-        var offers = item.FleaOffers ?? (item.InFeed && rest > 0 ? typicalOffers : 0);
+        var isUsed = item.SoldByTrader || item.Uses.Total >= 1 || item.Uses.Presets > 0;
+        var offers = item.FleaOffers ?? (isUsed ? typicalOffers : 0);
         return Math.Log2(1 + offers) + rest;
     }
 
@@ -199,9 +198,23 @@ public static class PopularityRanking
             : PopularityTier.Obscure;
     }
 
-    /// <summary>Halfway between the last score inside and the first one outside. Equal scores end up on the same side.</summary>
-    private static double BorderAfter(double[] descending, int count) =>
-        count <= 0 ? double.PositiveInfinity
-        : count >= descending.Length ? double.NegativeInfinity
-        : (descending[count - 1] + descending[count]) / 2;
+    /// <summary>
+    /// The border below the first <paramref name="count"/> scores, halfway to the next one. Items with the same score stay
+    /// together, on the side where most of them are: 28 rounds with one offer and nothing else are all obscure, not
+    /// all familiar because the border falls among them.
+    /// </summary>
+    internal static double BorderAfter(double[] descending, int count)
+    {
+        if (count > 0 && count < descending.Length && descending[count - 1] == descending[count])
+        {
+            var score = descending[count];
+            var first = Array.FindIndex(descending, other => other == score);
+            var end = Array.FindLastIndex(descending, other => other == score) + 1;
+            count = count - first > end - count ? end : first;
+        }
+
+        return count <= 0 ? double.PositiveInfinity
+            : count >= descending.Length ? double.NegativeInfinity
+            : (descending[count - 1] + descending[count]) / 2;
+    }
 }
