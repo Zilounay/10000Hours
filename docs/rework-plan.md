@@ -102,18 +102,22 @@ Upload order: images, then hour files, then the manifest **last**, only after ev
 `{ "url": issue link, "number": n }`; 400 (plain text, what is wrong), 403 origin, 405, 413 too big, 415, 429 (3 per 10 minutes
 per visitor, 40 a day in total), 502 GitHub failed, 503 no token. Plain text only, never GitHub's error.
 
-**WebSocket protocol** (JSON text frames; every message has a `t` field so chat can be added later):
+**WebSocket protocol** (JSON text frames; every message has a `t` field so chat can be added later). The URL is `/ws/{game}?id={page id}`. The page id (T13) is random for each page load, 16-64 characters of `A-Z a-z 0-9 _ -`, and optional. A new connection with the same id replaces the old one and takes over its vote, so a player who reconnects is counted once:
 
 | Direction | Message | Rules |
 |---|---|---|
 | server→client on connect | `{ "t":"hello", "now": <ms epoch>, "players": n }` | client derives its clock offset |
 | client→server | `{ "t":"vote", "r": <round>, "c": 0-3 }` | accepted only if `r` is the current round and it is in the question phase; the last vote wins; at most 10 messages per socket per round; frames over 200 bytes are ignored |
-| server→client at reveal | `{ "t":"results", "r": <round>, "counts":[a,b,c,d], "players": n }` | sent by the alarm at `round*20+15` s |
+| server→client at reveal | `{ "t":"results", "r": <round>, "counts":[a,b,c,d], "players": n }` | sent by the alarm at `round*20+15` s, at most once per round. A late alarm still counts every vote of its round; one that is late by a whole round or more sends only the latest revealed round |
+| client→server (T13) | `{"t":"ping"}` | exactly this text, without spaces, or it counts as an ordinary frame. Sent after the hello and then every 30 s while the page is visible. Does not count toward the 10 messages |
+| server→client (T13) | `{"t":"pong"}` | sent by the runtime (`setWebSocketAutoResponse`) without waking the room. If nothing at all arrives within 10 s after a ping, the client drops the connection and connects again (30 s while the room has not answered a ping on this connection, for a room version without pong) |
 
 ## Budget (Workers Free plan)
 
 - Static assets and R2 public reads: free.
 - Durable Objects: incoming WebSocket messages are billed 20:1; outgoing messages are free. 100 players × 180 votes per hour ≈ 900 billed requests.
+- Pings (T13): 120 per player per hour ÷ 20 = 6 requests, so 100 players ≈ 600 more per hour, 1,500 per hour with the votes. 100 players around the clock ≈ 36,000, plus 4,320 alarms, of the 100,000 requests per day; the limit is reached at about 265 players who are there all day and vote every round (about 440 without pings). Cloudflare says that auto-responses cost no duration, but not clearly that they are free as requests, so they are counted here as ordinary incoming messages (checked 2026-12-14).
+- Rows written: each round writes the alarm and the due round, 8,640 per day of the 100,000 free.
 - Duration: one room awake 24/7 ≈ 10,800 GB-s/day, under the 13,000 GB-s/day free limit. **Stop scheduling alarms when no sockets are connected.** A second game room (WoW) would need the $5/month Workers Paid plan.
 
 ---

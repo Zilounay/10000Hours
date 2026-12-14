@@ -1,4 +1,5 @@
 import { setupReport } from "./report.js";
+import { createVoteSocket } from "./vote-socket.js";
 
 // Game page. The browser runs the clock; questions come from static hour files and the
 // socket only carries votes and results (see "Data contracts" in docs/rework-plan.md).
@@ -14,7 +15,6 @@ const PERCENT_WAIT_MS = 2_000;
 const MAX_VOTES_PER_SOCKET_ROUND = 10;
 const MISSING_RETRY_MS = 60_000;
 const ERROR_RETRY_MS = 5_000;
-const BACKOFF_S = [1, 2, 5, 10, 30];
 const STORAGE_KEY = `tenk.score.${GAME}`;
 
 const dataOrigin = document.querySelector('meta[name="data-origin"]').content.replace(/\/+$/, "");
@@ -184,13 +184,8 @@ function settle(vote) {
 
 // ---------- Socket ----------
 
-let socket = null;
-let attempt = 0;
-let reconnectTimer = 0;
 let vote = null; // { round, choice, correct, sent, settled }
 let results = null; // { r, counts, players }
-
-const isOpen = () => socket?.readyState === WebSocket.OPEN;
 
 function setStatus(state, label) {
   if (ui.dot.dataset.state === state) return;
@@ -199,24 +194,19 @@ function setStatus(state, label) {
   ui.dot.setAttribute("aria-label", label);
 }
 
-function connect() {
-  clearTimeout(reconnectTimer);
-  if (socket && socket.readyState <= WebSocket.OPEN) return;
-  setStatus("connecting", "Connecting");
-  const scheme = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${scheme}://${location.host}/ws/${GAME}`);
-  socket = ws;
-  ws.onmessage = (event) => {
-    if (ws === socket) onMessage(event.data);
-  };
-  ws.onclose = () => {
-    if (ws !== socket) return;
+// Random for each page load and never stored. When this page reconnects, the room closes the connection it had
+// before, so one player is never counted twice.
+const pageId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+const room = createVoteSocket({
+  url: `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/${GAME}?id=${pageId}`,
+  onStatus(state) {
+    if (state === "connecting") return setStatus("connecting", "Connecting");
     setStatus("offline", "Disconnected, reconnecting");
-    reconnectTimer = setTimeout(connect, BACKOFF_S[Math.min(attempt, BACKOFF_S.length - 1)] * 1_000);
-    attempt++;
     tick();
-  };
-}
+  },
+  onMessage,
+});
 
 function onMessage(data) {
   let message;
@@ -228,7 +218,6 @@ function onMessage(data) {
   if (message?.t === "hello" && Number.isFinite(message.now)) {
     serverOffset = message.now - Date.now();
     synced = helloSeen = true;
-    attempt = 0;
     setStatus("connected", "Connected");
     // A new socket has no vote yet: send the current one again.
     if (vote) {
@@ -245,8 +234,8 @@ function onMessage(data) {
 
 function sendVote() {
   const now = serverNow();
-  if (!isOpen() || vote.round !== Math.floor(now / ROUND_MS) || now % ROUND_MS >= QUESTION_MS) return;
-  socket.send(JSON.stringify({ t: "vote", r: vote.round, c: vote.choice }));
+  if (!room.isOpen() || vote.round !== Math.floor(now / ROUND_MS) || now % ROUND_MS >= QUESTION_MS) return;
+  room.send(JSON.stringify({ t: "vote", r: vote.round, c: vote.choice }));
   vote.sent++;
 }
 
@@ -323,7 +312,7 @@ function renderPhase(view, round, elapsed) {
   const choice = vote?.round === round ? vote.choice : -1;
   const counts = question && reveal && results?.r === round ? results.counts : null;
   const total = counts ? counts.reduce((sum, n) => sum + n, 0) : 0;
-  const waiting = question && reveal && !counts && isOpen() && elapsed < QUESTION_MS + PERCENT_WAIT_MS;
+  const waiting = question && reveal && !counts && room.isOpen() && elapsed < QUESTION_MS + PERCENT_WAIT_MS;
 
   const copyShowing = copyFeedback && Date.now() < copyFeedback.until;
   setText(ui.questionId, copyShowing ? copyFeedback.text : `#${round}`);
@@ -424,8 +413,7 @@ addEventListener("storage", (event) => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
-  attempt = 0;
-  connect();
+  room.wake();
   tick();
 });
 
@@ -440,5 +428,5 @@ setupReport({
 
 loadScore();
 syncFromManifest();
-connect();
+room.connect();
 tick();
