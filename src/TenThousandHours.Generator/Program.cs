@@ -21,6 +21,12 @@ if (args.Length == 0 || !IsKnownCommand(args[0]))
 var command = args[0];
 var builder = Host.CreateApplicationBuilder(args.Skip(1).ToArray());
 
+// Only reads the published files: it needs no database, not even an empty one.
+if (command == "question")
+{
+    return await RunQuestionAsync(args, builder.Configuration);
+}
+
 var databasePathSetting = builder.Configuration["Catalog:DatabasePath"]
     ?? Path.Combine("App_Data", "10000Hours.db");
 var databasePath = Path.GetFullPath(databasePathSetting, builder.Environment.ContentRootPath);
@@ -115,8 +121,6 @@ try
         case "images":
             await job.SyncImagesAsync(CancellationToken.None);
             break;
-        case "question":
-            return await RunQuestionAsync(args, builder.Configuration);
     }
 
     return 0;
