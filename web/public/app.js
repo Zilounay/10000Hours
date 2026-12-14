@@ -25,6 +25,7 @@ const ui = {
   dot: byId("dot"),
   score: byId("score"),
   streak: byId("streak"),
+  questionItem: byId("question-item"),
   questionImage: byId("question-image"),
   question: byId("question"),
   countdownBlock: byId("countdown-block"),
@@ -264,6 +265,10 @@ function renderRound(view) {
   ui.game.dataset.view = view.kind;
   // While loading, keep the placeholders (first load) or swap them back in.
   const entry = view.entry;
+  // The item name (hours from T27 on; null or missing for older hours) is set with the question, as plain text.
+  const itemName = view.kind === "question" && typeof entry.itemName === "string" ? entry.itemName.trim() : "";
+  ui.questionItem.textContent = itemName;
+  setHidden(ui.questionItem, !itemName);
   setImage(ui.questionImage, entry?.image);
   if (view.kind === "loading") ui.question.replaceChildren(bar(), bar("short"));
   else ui.question.textContent = entry ? entry.question : MESSAGES[view.kind];
