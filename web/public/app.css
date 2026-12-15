@@ -352,8 +352,9 @@ a.game-button:focus-visible {
 }
 
 .recipe-tool {
+  /* Bottom left: the printed short name of the item sits at the top left of its picture. */
   left: 0.2rem;
-  top: 0.2rem;
+  bottom: 0.2rem;
   color: #f3c969;
   text-transform: uppercase;
   font-size: 0.65rem;
@@ -453,16 +454,36 @@ a.game-button:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* The same space in every answer (T58): the real text and an invisible copy of the round's longest detail share one
+   grid cell, so the line is as tall as that longest detail in all answers, whatever the width. Nothing moves at the
+   reveal and the size of an answer never shows which one is right. Empty when no answer has a detail. */
 .answer-detail {
+  display: grid;
+  width: 100%;
   color: #d7dfeb;
   font-size: 0.8rem;
   font-weight: 500;
-  /* Keeps its space during the question so the reveal does not move anything. */
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  visibility: hidden;
+}
+
+.answer-detail::before,
+.answer-detail-text {
+  grid-area: 1 / 1;
+}
+
+.answer-detail::before {
+  content: attr(data-sizer);
   visibility: hidden;
 }
 
 [data-phase="reveal"] .answer-detail {
   visibility: visible;
+}
+
+[data-phase="reveal"] .answer-detail::before {
+  visibility: hidden;
 }
 
 .answer-choice:hover:not(:disabled) {
@@ -906,7 +927,7 @@ a.game-button:focus-visible {
 }
 
 .past-recipe-tool {
-  top: 0.2rem;
+  bottom: 0.2rem;
   left: 0.2rem;
   color: #f3c969;
   font-size: 0.65rem;

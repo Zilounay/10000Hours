@@ -1,3 +1,4 @@
+import { planDetails } from "./detail.js";
 import { normalizeRecipe } from "./recipe.js";
 import { setupReport } from "./report.js";
 import { createVoteSocket } from "./vote-socket.js";
@@ -43,6 +44,7 @@ const ui = {
     image: button.querySelector(".answer-image"),
     label: button.querySelector(".answer-label"),
     detail: button.querySelector(".answer-detail"),
+    detailText: button.querySelector(".answer-detail-text"),
     percent: button.querySelector(".answer-percent"),
     mark: button.querySelector(".answer-mark"),
     markIcon: button.querySelector(".answer-mark-icon"),
@@ -314,14 +316,16 @@ function renderRound(view) {
   if (view.kind === "loading") ui.question.replaceChildren(bar(), bar("short"));
   else ui.question.textContent = entry ? entry.question : MESSAGES[view.kind];
 
+  const details = planDetails(entry?.answers);
   ui.answers.forEach((answer, index) => {
     const data = entry?.answers[index];
     setImage(answer.image, data?.image);
     answer.button.classList.toggle("has-image", Boolean(data?.image));
     if (view.kind === "loading") answer.label.replaceChildren(bar());
     else answer.label.textContent = data?.label ?? "";
-    answer.detail.textContent = data?.detail ?? "";
-    setHidden(answer.detail, !data?.detail);
+    // Never hidden: every answer keeps the same space for the detail line (see detail.js).
+    answer.detailText.textContent = details[index]?.text ?? "";
+    answer.detail.dataset.sizer = details[index]?.sizer ?? "";
   });
 }
 
