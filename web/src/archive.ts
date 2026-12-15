@@ -1,5 +1,6 @@
 import { ROUND_MS } from "./game-room";
 import { hourPath } from "./report";
+import { absoluteUrl } from "./site";
 
 // /questions and /questions/{yyyyMMddHH}: past hours as plain HTML (T35). An hour is rendered only when it has fully
 // ended by the server clock, so no page can spoil a live round. Everything from the hour files is escaped.
@@ -208,6 +209,7 @@ function renderHour(start: number, rounds: Entry[], dataOrigin: string, nowMs: n
       ...rounds.map((entry) => renderRound(entry, dataOrigin)),
       pager,
     ].join("\n"),
+    absoluteUrl(`/questions/${hourKey(start)}`),
   );
 }
 
@@ -229,13 +231,16 @@ function indexPage(nowMs: number): Response {
       lists.length ? lists.join("\n") : "<p>No hour has finished yet.</p>",
       '<p><a href="/game">Play the live quiz</a></p>',
     ].join("\n"),
+    absoluteUrl("/questions"),
   );
   // Kept until the next hour ends, when the list gets one more entry.
   const left = Math.max(1, Math.floor((HOUR_MS - (nowMs % HOUR_MS)) / 1_000));
   return html(200, body, `public, max-age=${Math.min(60, left)}, s-maxage=${left}`);
 }
 
-function page(title: string, description: string, content: string): string {
+/** Error pages pass no canonical: they are not pages to index. */
+function page(title: string, description: string, content: string, canonical?: string): string {
+  const link = canonical === undefined ? "" : `\n  <link rel="canonical" href="${escapeHtml(canonical)}">`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -243,7 +248,7 @@ function page(title: string, description: string, content: string): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-adsense-account" content="ca-pub-3560915501153590">
   <title>${escapeHtml(title)}</title>
-  <meta name="description" content="${escapeHtml(description)}">
+  <meta name="description" content="${escapeHtml(description)}">${link}
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="stylesheet" href="/app.css">
 </head>
