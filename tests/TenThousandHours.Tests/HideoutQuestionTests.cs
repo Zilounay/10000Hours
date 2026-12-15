@@ -96,6 +96,23 @@ public sealed class HideoutQuestionTests
     }
 
     [Fact]
+    public void Kinds_are_asked_in_the_ratio_4_1_1_over_one_cycle_of_hideout_turns()
+    {
+        var money = Enumerable.Range(0, 7).Select(index => Level($"m{index}", $"Rich {index}", 1, money: [new MoneyAmount("RUB", 1000 * (index + 1))]));
+        var catalog = new QuestionCatalog(_items, []) { HideoutLevels = [.. Catalog().HideoutLevels, .. money, .. RequirementCatalog(_items).HideoutLevels] };
+        var rotation = new QuestionRotation(new HideoutSource(), catalog);
+        var questions = Enumerable.Range(0, 60)
+            .Select(turn => rotation.Create(turn, isFallback: false, new Random(turn), _ => true)!)
+            .ToList();
+        Assert.Equal(40, questions.Count(q => q.Question.StartsWith("How many of these")));
+        Assert.Equal(10, questions.Count(q => q.Question.StartsWith("How many roubles")));
+        Assert.Equal(10, questions.Count(q => q.Question.Contains("loyalty level") || q.Question.Contains("skill level")));
+        // The schedule is a pure function of the turn.
+        var again = new QuestionRotation(new HideoutSource(), catalog);
+        Assert.Equal(questions.Select(q => q.Question), Enumerable.Range(0, 60).Select(turn => again.Create(turn, false, new Random(turn), _ => true)!.Question));
+    }
+
+    [Fact]
     public void Count_is_asked_about_the_item_with_the_real_count_as_the_only_right_answer()
     {
         var catalog = Catalog();
