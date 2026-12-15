@@ -71,7 +71,7 @@ Questions batch (hideout, crafts, barters, trader levels, Name this item, weight
 - T48 · done · sonnet (low) · trader level questions (reputation, player level), 21 subjects each; 455 tests; samples not compared row by row with the raw feed
 - T49 · done · sonnet · craft ingredient, ingredient-count, craft-time (per station); 14 samples checked against the raw feed; durations keep seconds when not whole minutes; 511 tests
 - T50 · todo · opus · craft-into with invalid crafts
-- T51 · todo · sonnet (high) · barters
+- T51 · done · sonnet (high) · barter-gives (recipe in question) and barter-costs, one group per trader; 60 samples checked against the raw feed; 530 tests; Skier (41 barters) comes up as often as Mechanic, see T56
 - T52 · removed (no boss questions)
 - T53 · todo · opus · Name this item
 - T54 · todo · haiku · new weights (sum 48)
