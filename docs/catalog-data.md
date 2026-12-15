@@ -11,6 +11,8 @@ SQLite lives at `src/TenThousandHours.Generator/App_Data/10000Hours.db` by defau
 - `QuestRecords` stores quest requirements, objectives, and rewards as JSON arrays so new kinds can be represented without schema migrations.
 - `WikiSkippedPages` records pages the importer looked at and left out: page ID, title, the wiki revision judged, the reason (`no-infobox`, `quest-infobox`, `not-quest-page`, `key`, `map`), the rule version and the time. See "Skipped pages".
 - `WikiSyncStates` stores the change-feed checkpoint.
+- `FeedRecords` stores the hideout, craft, barter and trader-level records of the game data feeds (see "Hideout, crafts, barters and trader levels"). Key: `Kind` + `Key`; kinds `hideout-level`, `craft`, `barter`, `trader-level`. Each kind is replaced as a whole, in one transaction.
+- `ExtraImages` stores pictures that are not an item's tile, keyed `clean:{pageId}` (the clean pictures, see "Clean pictures"): source URL, storage key, time.
 
 Examples of stat keys are `weight`, `recoil`, `damage`, `penetration`, `bullet_velocity`, `healing`, `vendor_price`, and `trader_buy_price`. Trader offers retain their source currency, direction, trader, and (for purchases) loyalty level in their unit and context, so only comparable offers are grouped together.
 
@@ -37,10 +39,16 @@ The importer retains each page's revision ID, source URL, and original statistic
 | `dotnet run -- quests` | Refreshes the quests from the feed only (`sync` and `import` do it too) |
 | `dotnet run -- popularity` | Judges again how well known every item is (`sync` and `import` do it too; see "How well known an item is"). Run it after changing `popularity-overrides.json` |
 | `dotnet run -- stats <dir>` | Counts the questions per category in an exported folder |
+| `dotnet run -- gamedata` | Refreshes the hideout, craft, barter and trader-level feeds only (`sync` and `import` do it too; a failure is an error here, only a warning in `sync`) |
+| `dotnet run -- name-candidates` | Prints every "Name this item" subject with its four answers, what is left out and why, and the warnings about `item-names.json`. For review before a release |
 
 ### Which category is asked when
 
 Each category has a weight in `appsettings.json` (`Questions:Weights`; 0 turns it off). One cycle holds each category exactly that many times, spread out, and then repeats: `slot = round % (sum of weights)`. A category without a question source is left out and logged. An unknown category, a negative weight or a sum of 0 stops every command. To try a category that is off: `sample --category parts-other --Questions:Weights:parts-other=1`.
+
+The weights are the 19 categories of `QuestionWeights.Categories`: `ammo` 5, `parts` 5, `crafts` 4, `item-names` 4, `quests` 3, `armor` 3, `hideout` 3, `barters` 3, `trader-buys`, `trader-sells`, `slots`, `weapons`, `caliber`, `supplies`, `ammo-other`, `trader-levels` 2 each, `weight` and `loot-xp` 1 each, `parts-other` 0 (off). They sum to 48.
+
+Placement (`QuestionSchedule.Create`): the wanted gap between two slots of one category is 6 (5 other questions in between), and between two slots of one family 3 (2 in between). The families are `ammo` with `ammo-other`, `hideout`, `crafts` and `barters`, and `trader-buys`, `trader-sells` and `trader-levels`. The cycle is built from many starting points (a fixed seed), then slots are swapped while the result gets better. A cycle is kept by these, in order: the shortfall against the 6-slot gap (summed over all gaps), the shortfall against the 3-slot gap for the families, the smallest gap of any category, then the evenness of the gaps. Every category still comes exactly its weight times per cycle.
 
 Everything follows from the round number, the catalog and the weights. The cycle gives each category a running counter. That counter rotates the category's groups (for example foregrips, pistol grips, stocks, muzzle devices), then the kinds in a group (ergonomics or recoil, value or comparison), and walks each kind's pool in a fixed shuffled order, so an item is not the subject again before the rest of the pool (known and obscure items are walked separately, see "Well-known items first"). An hour is always worked out from its first round, so no question comes twice in an hour: the same text with the same item, or for a comparison the same text with the same four answers. If a category has nothing to ask, another one fills in; `"question": null` is written only when all of them fail.
 
@@ -63,6 +71,11 @@ Items are grouped by the wiki's `type` stat, never by name, and only items of on
 | `trader-buys` | What a trader pays you, one group per trader, asked only about the trader who pays most for the item (see "Best buyer") |
 | `trader-sells` | What a trader charges you, one group per trader |
 | `quests` | Quests that are in the game now, in six kinds (see "Quest questions") |
+| `hideout` | How many of an item, how much money, or which trader or skill level a hideout level needs (see "Hideout questions") |
+| `crafts` | Ingredient, ingredient count, craft time, and what components craft into, per hideout station (see "Craft questions" and "Invalid crafts") |
+| `barters` | What a trader gives for an item, and the barter an item costs, one group per trader (see "Barter questions") |
+| `trader-levels` | The reputation and the player level that a loyalty level needs (see "Trader level questions") |
+| `item-names` | "What is this item called?" over the clean picture, with look-alike names or misspellings (see "Name this item") |
 
 A type with fewer than 3 different values of a stat gives no value question, and with fewer than 4 no comparison. Never asked: the recoil of ammunition, accuracy, and items whose name shows the value ("30-round magazine" for a capacity of 30).
 
@@ -137,6 +150,96 @@ Six groups take equal turns (the six medkits get as many questions as the 45 foo
 
 **Left out, with the reason (checked against the wiki text):** the painkiller duration (the wiki says 95, 155, 290, 350 and 370 s where the feed says 80, 150, 280, 300 and 350); the limb health after surgery (two surgical kits, and the wiki has no values); the fuze time of the RDG-2B smoke grenade (wiki 3 s, feed 3.5 s) and of "F-1 hand grenade (Reduced delay)" (its name says it); the energy and hydration of "Bottle of YMXC water" (the wiki has the two numbers swapped); the energy-rate value of the SJ1 injector (feed -0.25, wiki -0.2/s; it counts as an effect but is not shown). The values the feed and the wiki agree on were kept. The number of uses has no wiki value to check; it comes from the game files.
 
+### Hideout questions
+
+`Questions/Sources/HideoutSource.cs`. One group, `hideout`, with three kinds. Only levels that are usable are asked: every item of the level matches an active catalog item that is in use (`QuizHideoutLevel.Usable`, decided when the catalog is loaded).
+
+- `build-count`: "How many of these do you need to build the Medstation level 2?" The subject is one item of a level, with a whole count that is not a preset. The wrong counts are the counts the hideout asks of the same item elsewhere, then the nearest counts that exist in any level. An item that the level lists twice (found in raid and not) is left out, and so is an item whose name or short name prints the count.
+- `build-money`: "How many roubles does it cost to build ...?" Only currencies with at least 4 different amounts are asked. The wrong answers are real amounts of the same currency (nearest first), shown as "123,456 ₽", "$123,456" or "€123,456" (invariant format). A level with two amounts in one currency is left out.
+- `build-requirement`: "What trader loyalty level do you need to build ...?" or "What skill level do you need to build ...?" The answers read "Ragman loyalty level 3" or "Vitality level 3". Traders are the hideout's own and the traders with four loyalty levels, except Fence and Ref; skills are the ones the hideout asks for. Wrong answers are the same trader or skill at a neighbouring level, then the other names at the same level, then the nearest. A value the level really asks for is never a wrong answer. Trader values run from 1 to 4 (`MaxLoyaltyLevel`).
+
+`build-requirement` names a trader's loyalty level, which the Key rules forbid elsewhere; with `trader-levels` it is the only place that does. The feed is in `FeedRecords` (see "Hideout, crafts, barters and trader levels").
+
+### Craft questions
+
+`Questions/Sources/CraftSource.cs`. One group per hideout station, in name order, with at least 15 usable crafts (`MinCraftsPerStation`), so the stations take equal turns. Each group has four kinds, in this order: `ingredient`, `ingredient-count`, `craft-time`, `craft-into`.
+
+A craft is usable when it is usable in the catalog, has no quest items and no game edition, has at least one input, whole counts only, and its product is a known item. Only the used-up inputs count (not tools, not presets, known items only).
+
+- `ingredient`: "Which of these do you need to craft this at the Lavatory?" One used-up input is the right answer. The three wrong answers are inputs of other crafts at the same station that no recipe of this product uses, and whose name does not overlap the product's name (a name contains the other, or colour variants). The question names the product (`itemName`).
+- `ingredient-count`: "How many of these does it take to craft 3x Can of condensed milk at the Nutrition Unit?" It asks the count of one input. The wrong counts are counts that the station's inputs have, nearest first. A row is left out when the input's name prints the count, or when another recipe of the same product uses a different count of it.
+- `craft-time`: "Which of these Workbench crafts takes the longest?" (or "shortest", chosen at random). Four products with one recipe each, whose durations are at least 5% apart. The reveal shows each duration ("1 h 44 min", "45 min", "1 min 30 s").
+- `craft-into`: "What do these components craft into at the Workbench?" The recipe is shown with the question (`recipe`, see "Data contracts" in [rework-plan.md](rework-plan.md#data-contracts)), and `itemName` is null. Subjects are crafts with at most 7 parts whose recipe no other craft of the feed has, so the recipe gives one product. See "Invalid crafts".
+
+### Invalid crafts
+
+Only `craft-into` has them (`Questions/Sources/InvalidCrafts.cs`).
+
+- One turn in 4 (`InvalidShare` 0.25) shows an invalid recipe: a real craft with one change. Up to 5 tries (`MaxAttempts`); when none gives an invalid recipe, the turn asks the valid question.
+- A change is one of four kinds: `Count` (one used-up input goes ±1 or ×2, never to 0); `Swap` (one input or tool is replaced by an item of the same type, first one that another craft of the station uses, then one that any craft uses, then any catalog item of that type); `Drop` (one input or tool is left out, only in recipes of 3 or more parts); `Add` (one input that another craft of the station uses is added, only up to 7 parts). The kind is picked at random in thirds, and Drop or Add is picked at random when both are allowed.
+- The changed recipe is kept only when it is not a real recipe: its items, by feed ID and by catalog page (a preset counts as its weapon), differ from every craft of the feed. This check covers all stations and levels, also the crafts that questions never use (quest, edition and fractional ones). It must have 1 to 7 whole-count parts, and its reveal text is at most 60 characters.
+- The reveal text is one of "Needs {count}x X, not {changed}x" (Count), "Needs X, not Y" (Swap, X the recipe's item, Y the item put in its place), "Missing: X" (Drop) and "Not in it: X" (Add). It uses the full names where they fit, otherwise the short names. An item that the recipe shows keeps its full name longest.
+- Answers: always four. The product, two other products of the station, and "This is not a valid craft" as the fourth answer (`InvalidCrafts.NotValidLabel`, no picture). On a valid turn the product is correct; on an invalid turn "This is not a valid craft" is correct and the product is the trap. The two other products are not items of the shown recipe. Same type as the product first, then products whose recipe shares an item with the shown one, then the rest.
+
+### Barter questions
+
+`Questions/Sources/BarterSource.cs`. One group per trader, in name order, with two kinds: `{trader}: barter-gives` and `{trader}: barter-costs`. Ref's barters are never loaded.
+
+A barter is usable when the catalog marks it usable, has no dogtags or other minimum-level item, has whole counts, one offered item with count 1, at most 7 different inputs, and no input twice. The same barter at two loyalty levels counts once, and the level is never shown.
+
+- `barter-gives`: "What can you barter for these at Prapor?" The inputs are shown as the recipe (`recipe`, in feed order); the answer is the offered item. Asked only when the inputs give one item at this trader. The three wrong answers are other items the trader offers, the same type first, and never an item that another barter with these inputs gives, or whose name overlaps an input's name.
+- `barter-costs`: "What is the barter for this at Prapor?" The item is the subject (`itemName`). Only items with exactly one recipe at this trader, with at most 2 kinds of input and a recipe text of at most 60 characters. The four answers are the real recipe, two real recipes of other items at this trader with as many input kinds, and the real recipe with one count changed (one more, one less or double; it must not be a real recipe of this item). With one input kind the answer shows that item's picture; otherwise no picture.
+- Name overlap is judged on the whole feed, so a barter that no question uses can never make a right answer wrong.
+
+### Trader level questions
+
+`Questions/Sources/TraderLevelSource.cs`. One group, `trader levels`, with two kinds: `reputation` and `player-level`. Money is not asked.
+
+- Subjects are the levels 2 and up of traders with at least two levels. Fence and Ref are left out. Level 1 needs nothing.
+- "What reputation do you need for loyalty level 2 with Prapor?" (values such as 0.20 or 2.70, two decimals), and "What player level do you need for loyalty level 2 with Prapor?" (whole numbers).
+- The right answer is the trader's own value. The wrong answers are the other traders' values at the same level (distinct, shuffled), then invented ones nearest first: reputation in steps of 0.1 (not below 0), player level one to six levels up or down (not below 1). Four answers in all, or the question is left out.
+
+This is the one category that names the loyalty level in the question.
+
+### Name this item
+
+`Questions/Sources/ItemNameSource.cs`, `Questions/ItemNameCandidates.cs`, `Questions/ItemNameTypes.cs`, and the file `item-names.json`. One group, `item names`, with two kinds: `look-alike` and `misspelling`. The question is "What is this item called?" over the item's clean picture, `itemName` is null, and the answers are text. The reveal shows the full name when the answer differs from it (a weapon's short name). Mode `Mixed` (real names filled up with misspellings) is in the `look-alike` kind.
+
+**Who is asked.** Hand-made entries of `item-names.json` first (curated). Then automatic subjects: items with a known popularity tier, an allowed type, a clean picture, no colour variant of another item, and no short name that another item of the same kind has, nor (for weapons) one that differs only by calibre. A weapon with a short name of 4 characters or fewer is only asked with three look-alikes.
+
+**Types.** `ItemNameTypes.Allowed` is every firearm type (`ItemTypes.Guns`) and 27 other types (electronics, valuables, food, drink, medkits, backpacks, helmets, headsets, sights, suppressors, foregrips and so on). `Denied` are the types that look alike, such as mounts, barrels, stocks, magazines, rounds, masks, containers and injectors. A name with a word that starts with `rail`, `mount`, `adapter`, `picatinny`, `cover`, `plate`, `ring` or `panel` is never asked ("Rail" counts, "Springfield" does not). Both lists are added to by `item-names.json`.
+
+**Look-alikes.** Automatic: the real short names within an edit distance of max(1, length / 3) of the answer, among allowed items of the same kind (weapons with weapons, the rest with the rest, and for non-weapons the item must share a word of its name), nearest first, then the same type, then the better known. Never a colour variant, never the same name without the calibre, three at most.
+
+**Misspellings.** Automatic: one or two edits from a real word of the name: swap two inner letters, double an inner consonant or drop an inner letter, swap a vowel (a/e, i/y, o/u), or swap a confusable letter (O/Q, C/K, ph/f, x/ks). Only words of at least 4 letters, and not a word that more than 8 catalog names have ("sound", "suppressor"). The most distinctive word goes first. A misspelling that is a real name, or that makes a rude word, is never used.
+
+**Modes.** `look-alike`: three real names. `misspelling`: three names that do not exist. `Mixed`: some real names, the rest misspellings (`look-alike` kind).
+
+**`item-names.json`.** Next to the program (`ItemNameList.FileName`), copied by `TenThousandHours.Generator.csproj` (`CopyToOutputDirectory` PreserveNewest). `Program.cs` loads it at start-up; a malformed file stops every command. The file has:
+
+- `entries`: 304 hand-made items. `item` is the answer as shown (a weapon's short name, otherwise the full name without its colour); `picture` (optional) is the exact name of the item whose picture is shown, when `item` fits several colours; `lookAlikes` are real names (each must exist; one that does not is dropped with a warning); `misspellings` are names that do not exist (a real name is dropped with a warning). Exactly three wrong answers in all; fewer are filled up with generated misspellings, or the entry is left out. An entry whose item has no clean picture yet is skipped (listed by `name-candidates`), and one with a denied type or name is never asked (a warning).
+- `deniedTypes` and `deniedNameParts`: added to the lists above. The file's name parts are the boss names, as no boss is asked (Gil, 2026-12-15).
+- `excludedItems`: names, colour-less names or answers that are struck by hand, also among the automatic ones.
+
+An item is a subject once: a second entry for the same item (or one in another colour) is ignored with a warning.
+
+**`name-candidates`** prints every subject (curated or automatic, mode, item name with its tier, right answer and wrong answers), then the skipped entries with the reason, then the warnings. Use it to review before a release.
+
+### Hideout, crafts, barters and trader levels
+
+The game data is read from Tarkov.dev's `regular/hideout`, `regular/hideout_en`, `regular/crafts`, `regular/barters`, `regular/traders` and `regular/traders_en` by `TarkovGameDataSyncClient`. Items are matched to the catalog with `FeedItemMatcher`; a weapon preset maps to the page of its base weapon, and money becomes a currency code (RUB, USD, EUR). Every record is stored, also the ones no question can use.
+
+- `FeedRecords` holds the records, one row per record (`Kind`, `Key`, JSON, time). Each kind (`hideout-level`, `craft`, `barter`, `trader-level`) is replaced as a whole in one transaction. A feed that fails or is empty keeps the stored rows of its kind.
+- `sync` and `import` refresh them and only warn on failure. `dotnet run -- gamedata` refreshes them alone, and a failure is an error there.
+
+### Clean pictures
+
+The "Name this item" question shows the clean picture: the 512 px picture of the feed (`image512pxLink`, no background and no short name), not the tile. `ExtraImageSync` downloads it for every active item whose type and name pass `ItemNameTypes.IsAllowed` (the same rules as above), for a weapon from its default preset.
+
+- Saved in `App_Data/images` as `{pageId}-clean` plus the extension of the download, and recorded in `ExtraImages` under the key `clean:{pageId}`. `export` gives the picture the path `images/{file name}?v={hash}`, using the stored file name (see "Item images"). Only files that exist on disk are exported; an item whose file is missing is not asked.
+- Downloaded by `sync`, `import` and `images` after the tiles. Only what changed is downloaded; a failed download keeps the old file and retries at the next sync; an unavailable or empty feed changes nothing, and the sync only warns.
+- The whole set is about 85 MB (from the plan; not checked against a real sync).
+
 ### Code
 
 `Questions/Sources` has one class per category. It returns groups of kinds, and a kind is a pool of subjects plus a function that makes a question about one of them. To add a category, add a source and list it in `QuestionSources`. Shared code: `QuestionSchedule` (the cycle), `QuestionRotation` (counter to group, kind and subject), `StatQuestions` (value questions and comparisons from a `StatRule`), `QuestionAnswers` (wrong answers, shuffling), `AnswerPicker` and `PoolWalk` (well-known items first), `ItemTypes` (type lists and how a question names a type), `QuestionCatalog` (the loaded data).
@@ -200,7 +303,7 @@ A new picture often has the same name as the old one. Cloudflare and browsers ke
 
 **Refresh.** `sync` (and `import`, and the `images` command alone) compares the wanted source of every active item with the stored one and downloads only what differs or is missing. A second sync with nothing new downloads nothing and asks the wiki nothing. For items without a tile the infobox file names are stored (`WikiIconFile`, `WikiImageFile`, read at `ImageFilesRevisionId`); a database from before this change has them filled in once by reading those pages (50 per request), and a changed wiki page refreshes them through the normal import. A failed download keeps the old file and URL, and the next sync retries it. An unavailable or empty feed changes nothing, and an item that has a tile never falls back to the wiki. When the feed lists a tile but its link is dead, an item without a picture (or with only the old wiki guess) uses its wiki icon or 3D render, and every sync tries the tile again. Items with only a 3D render stay in the questions (decided by Gil, 2026-12-14).
 
-**Switching to the plain drawing.** Tarkov.dev has the same drawing without the background and short name: `image512pxLink` (`https://assets.tarkov.dev/{id}-512.webp`, about 20-110 KB) and `image8xLink` (`-8x.webp`, up to about 640 KB). They are not used now. The tile URL is chosen in one place (`ItemImageSync.WantedFor`, with a comment); change it there.
+**Switching to the plain drawing.** Tarkov.dev has the same drawing without the background and short name: `image512pxLink` (`https://assets.tarkov.dev/{id}-512.webp`, about 20-110 KB) and `image8xLink` (`-8x.webp`, up to about 640 KB). The tiles keep using the tile, and only the clean pictures use `image512pxLink` (see "Clean pictures"). The tile URL is chosen in one place (`ItemImageSync.WantedFor`, with a comment); change it there.
 
 **Display.** A tile is 64 px per inventory cell (1x1 up to about 6x2 or more). `app.css` gives the picture slots a fixed size (no jump while loading), keeps the proportions and shows a picture at twice its natural size at most (`app.js` sets the width after the load), smaller where the slot is too small.
 
