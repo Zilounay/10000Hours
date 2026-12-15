@@ -53,8 +53,20 @@ main {
 }
 
 .landing-title {
-  margin: 0 0 2rem;
+  margin: 0 0 1rem;
   font-size: clamp(2rem, 6vw, 4rem);
+}
+
+.landing-intro {
+  max-width: 40rem;
+  margin: 0 0 0.5rem;
+  color: #b7c1d1;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.landing-links {
+  margin: 0 0 2rem;
 }
 
 .game-options {
@@ -606,7 +618,7 @@ a.game-button:focus-visible {
   cursor: default;
 }
 
-/* Privacy page */
+/* Text pages: how to play, about, FAQ, privacy */
 
 .text-page {
   width: min(100%, 44rem);
@@ -618,6 +630,10 @@ a.game-button:focus-visible {
 .text-page h2 {
   margin: 1.75rem 0 0.4rem;
   font-size: 1.2rem;
+}
+
+.text-page li {
+  margin-bottom: 0.4rem;
 }
 
 /* Side ads. Each rail is reserved at its full size, so an ad that loads, refreshes or stays empty moves nothing.
