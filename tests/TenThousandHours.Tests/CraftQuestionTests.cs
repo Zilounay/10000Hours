@@ -116,11 +116,11 @@ public sealed class CraftQuestionTests
     }
 
     [Fact]
-    public void One_group_per_station_with_enough_crafts_and_three_kinds_each()
+    public void One_group_per_station_with_enough_crafts_and_four_kinds_each()
     {
         var group = new CraftSource().CreateGroups(Catalog()).Single();
         Assert.Equal("Workbench", group.Name);
-        Assert.Equal(["ingredient", "ingredient-count", "craft-time"], group.Kinds.Select(kind => kind.Name));
+        Assert.Equal(["ingredient", "ingredient-count", "craft-time", "craft-into"], group.Kinds.Select(kind => kind.Name));
         Assert.Empty(new CraftSource().CreateGroups(new QuestionCatalog([], [])));
     }
 
