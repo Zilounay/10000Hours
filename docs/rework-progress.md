@@ -40,7 +40,7 @@ Monetization part 2 (Nitro declined, AdSense now; coordinator may merge + deploy
 - T34 · done · sonnet · /how-to-play, /about, /faq; 135 web tests; checked live
 - T35 · done · sonnet (high) · /questions, ended hours only, from 2026-12-14 09:00 UTC (older ones break the wording rules); 168 web tests
 - T36 · done · haiku · robots.txt, /sitemap.xml from the Worker, descriptions, canonical and OpenGraph tags; 184 web tests; the preview image is only the 32 px favicon
-- T37 · todo · haiku · privacy page + analytics check
+- T37 · done · haiku · privacy page for AdSense, analytics and the tip link, checked live; the analytics beacon is NOT in the live pages ([Gil])
 - T38 · done · haiku · tip link (plain PayPal link) in every footer and at the end of /about; 190 web tests
 - T39 · todo · opus · read-only review
 - T40 · todo · coordinator + Gil · release, AdSense review, consent message, ad unit
