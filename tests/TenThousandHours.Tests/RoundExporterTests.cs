@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using TenThousandHours.Data;
+using TenThousandHours.Questions;
 using TenThousandHours.Services;
 using Xunit;
 
@@ -231,6 +233,215 @@ public sealed class RoundExporterTests : IAsyncLifetime
         var outDir = Path.Combine(_root, "empty");
         await Assert.ThrowsAsync<EmptyCatalogException>(() => ExportAsync("empty", null, null));
         Assert.False(Directory.Exists(outDir) && Directory.GetFileSystemEntries(outDir).Length > 0);
+    }
+
+    // ---- T43: recipe and picture keys ----
+
+    private const string CraftText = "What do these components craft into at the Workbench?";
+
+    /// <summary>Exports one hour made only by <paramref name="kind"/> and returns its rounds as raw JSON.</summary>
+    private async Task<JsonElement[]> ExportRawAsync(string name, QuestionKind kind, ListLogger? logger = null, int hours = 1)
+    {
+        var generator = TestCatalog.CreateGenerator(
+            _factory,
+            new Dictionary<string, int> { ["ammo"] = 1 },
+            [new FakeSource("ammo", new QuestionGroup("g", [kind]))]);
+        var exporter = new RoundExporter(generator, _factory, (ILogger<RoundExporter>?)logger ?? NullLogger<RoundExporter>.Instance);
+        var hour = new DateTime(2026, 12, 14, 6, 0, 0, DateTimeKind.Utc);
+        await exporter.ExportAsync(
+            Path.Combine(_root, name), ImageDir, Now, hour, hour.AddHours(hours), null, TestContext.Current.CancellationToken);
+
+        var rounds = new List<JsonElement>();
+        for (var index = 0; index < hours; index++)
+        {
+            var path = Path.Combine(_root, name, "rounds", "escape-from-tarkov", RoundExporter.HourFileName(hour.AddHours(index)));
+            using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+            rounds.AddRange(document.RootElement.GetProperty("rounds").EnumerateArray().Select(round => round.Clone()));
+        }
+
+        return rounds.ToArray();
+    }
+
+    private static QuestionKind CraftKind(int poolSize = 400) =>
+        QuestionKind.Create(
+            "craft-into",
+            Enumerable.Range(1, poolSize),
+            subject => subject.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            (subject, _) => new GeneratedQuizQuestion(
+                CraftText,
+                [new("Item 1", 1), new("Item 2", 2), new("Item 3", 3), new("This is not a valid craft")],
+                0,
+                // A recipe question has no picture and no item name in the hour file, whatever the source says.
+                QuestionItemPageId: 4,
+                ItemName: "Item 4",
+                Recipe:
+                [
+                    new RecipePart("Item 5", 2, 5, false),
+                    new RecipePart("Item 20", 1, 20, true),
+                    new RecipePart($"Part {subject}", subject % 3 + 1, null, false)
+                ]));
+
+    [Fact]
+    public async Task A_recipe_is_written_with_counts_tools_and_image_paths()
+    {
+        var rounds = await ExportRawAsync("recipe", CraftKind());
+
+        Assert.All(rounds, round =>
+        {
+            Assert.Equal(CraftText, round.GetProperty("question").GetString());
+            Assert.Equal(JsonValueKind.Null, round.GetProperty("image").ValueKind);
+            Assert.Equal(JsonValueKind.Null, round.GetProperty("itemName").ValueKind);
+            var recipe = round.GetProperty("recipe").EnumerateArray().ToArray();
+            Assert.Equal(3, recipe.Length);
+            Assert.Equal(["label", "count", "image", "tool"], recipe[0].EnumerateObject().Select(property => property.Name));
+
+            Assert.Equal("Item 5", recipe[0].GetProperty("label").GetString());
+            Assert.Equal(2, recipe[0].GetProperty("count").GetInt32());
+            Assert.Matches(@"^images/5\.png\?v=[0-9a-f]{8}$", recipe[0].GetProperty("image").GetString());
+            Assert.False(recipe[0].GetProperty("tool").GetBoolean());
+
+            // Page 20 has no picture: the part keeps its label and has none.
+            Assert.Equal(JsonValueKind.Null, recipe[1].GetProperty("image").ValueKind);
+            Assert.True(recipe[1].GetProperty("tool").GetBoolean());
+            Assert.StartsWith("Part ", recipe[2].GetProperty("label").GetString());
+
+            var answers = round.GetProperty("answers").EnumerateArray().ToArray();
+            Assert.Equal("This is not a valid craft", answers[3].GetProperty("label").GetString());
+            Assert.Equal(JsonValueKind.Null, answers[3].GetProperty("image").ValueKind);
+        });
+        Assert.True(File.Exists(Path.Combine(_root, "recipe", "images", "5.png")));
+        Assert.False(File.Exists(Path.Combine(_root, "recipe", "images", "4.png")));
+
+        // Same text and no item name every round: only the recipe tells the questions apart, so all 180 are different.
+        Assert.Equal(180, rounds.Select(round => round.GetProperty("recipe").GetRawText()).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Rounds_without_a_recipe_have_no_recipe_field()
+    {
+        var hour = new DateTime(2026, 12, 14, 6, 0, 0, DateTimeKind.Utc);
+        await ExportAsync("plain", hour, hour.AddHours(1));
+        var path = Path.Combine(_root, "plain", "rounds", "escape-from-tarkov", RoundExporter.HourFileName(hour));
+        var json = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain("recipe", json, StringComparison.Ordinal);
+        using var document = JsonDocument.Parse(json);
+        Assert.All(
+            document.RootElement.GetProperty("rounds").EnumerateArray(),
+            round => Assert.False(round.TryGetProperty("recipe", out _)));
+    }
+
+    [Fact]
+    public void An_hour_without_recipes_is_serialized_exactly_as_before()
+    {
+        var file = new HourFile(
+            1,
+            "escape-from-tarkov",
+            "2026-12-14T06:00:00Z",
+            20,
+            15,
+            [
+                new HourFileRound(1, "Q?", "images/1.png?v=0123abcd", [new HourFileAnswer("a", null, null)], 0, "Item", "ammo"),
+                new HourFileRound(2, null, null, null, null)
+            ]);
+
+        Assert.Equal(
+            """{"version":1,"game":"escape-from-tarkov","hourStartUtc":"2026-12-14T06:00:00Z","roundSeconds":20,"questionSeconds":15,"rounds":[{"round":1,"question":"Q?","image":"images/1.png?v=0123abcd","answers":[{"label":"a","image":null,"detail":null}],"correct":0,"itemName":"Item","category":"ammo"},{"round":2,"question":null,"image":null,"answers":null,"correct":null,"itemName":null,"category":null}]}""",
+            RoundExporter.SerializeHourFile(file));
+    }
+
+    [Fact]
+    public async Task Picture_keys_get_clean_image_paths_and_a_missing_one_is_null_with_one_warning()
+    {
+        await File.WriteAllBytesAsync(Path.Combine(ImageDir, "1-clean.webp"), [7, 7, 7], TestContext.Current.CancellationToken);
+        await using (var db = await _factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+        {
+            db.ExtraImages.AddRange(
+                new ExtraImage { Key = "clean:1", StorageKey = "images/1-clean.webp" },
+                // Recorded, but the file is gone.
+                new ExtraImage { Key = "clean:2", StorageKey = "images/2-clean.webp" });
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        // clean:3 has no row at all. Each subject uses one of the three keys.
+        var kind = QuestionKind.Create(
+            "name-this",
+            Enumerable.Range(0, 400),
+            subject => subject.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            // The text differs per subject only so that the three keys fill two hours.
+            (subject, _) => new GeneratedQuizQuestion(
+                $"What is this item called? ({subject})",
+                [new("A", 1, ImageKey: "clean:1"), new("B", 2), new("C", ImageKey: "clean:3"), new("D")],
+                0,
+                QuestionItemPageId: subject % 3 + 1,
+                QuestionImageKey: $"clean:{subject % 3 + 1}"));
+        var logger = new ListLogger();
+
+        var rounds = await ExportRawAsync("clean", kind, logger, hours: 2);
+
+        var images = rounds.Select(round => round.GetProperty("image").GetString()).ToArray();
+        var cleanPath = Assert.Single(images.OfType<string>().Distinct());
+        Assert.Matches(@"^images/1-clean\.webp\?v=[0-9a-f]{8}$", cleanPath);
+        // A missing clean picture is never replaced by the tile, which prints the item's short name.
+        Assert.Contains(null, images);
+        Assert.DoesNotContain(images, image => image is not null && !image.Contains("-clean.webp", StringComparison.Ordinal));
+        Assert.All(rounds, round =>
+        {
+            var answers = round.GetProperty("answers").EnumerateArray().ToArray();
+            Assert.Equal(cleanPath, answers[0].GetProperty("image").GetString());
+            Assert.Matches(@"^images/2\.png\?v=[0-9a-f]{8}$", answers[1].GetProperty("image").GetString());
+            Assert.Equal(JsonValueKind.Null, answers[2].GetProperty("image").ValueKind);
+            Assert.Equal(JsonValueKind.Null, answers[3].GetProperty("image").ValueKind);
+        });
+        Assert.True(File.Exists(Path.Combine(_root, "clean", "images", "1-clean.webp")));
+        Assert.False(File.Exists(Path.Combine(_root, "clean", "images", "1.png")));
+
+        // One warning per missing picture for the whole export (two hours), none for the one that exists.
+        var warnings = logger.Messages.Where(message => message.Level == LogLevel.Warning).Select(message => message.Text).ToArray();
+        Assert.Single(warnings, warning => warning.Contains("clean:2", StringComparison.Ordinal));
+        Assert.Single(warnings, warning => warning.Contains("clean:3", StringComparison.Ordinal));
+        Assert.DoesNotContain(warnings, warning => warning.Contains("clean:1", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Only_the_pictures_that_the_hour_file_shows_are_resolved()
+    {
+        GeneratedQuizQuestion?[] questions =
+        [
+            null,
+            new("Q", [new("a", 1), new("b", 2, ImageKey: "clean:2")], 0, QuestionItemPageId: 3),
+            new("Q", [new("c", 4)], 0, QuestionItemPageId: 5, QuestionImageKey: "clean:5"),
+            new("Q", [new("d")], 0, QuestionItemPageId: 6, Recipe: [new RecipePart("e", 1, 7, false), new RecipePart("f", 1, null, true)])
+        ];
+
+        var (pageIds, keys) = RoundExporter.ImagesUsedBy(questions);
+
+        Assert.Equal([1L, 3, 4, 7], pageIds.Order());
+        Assert.Equal(["clean:2", "clean:5"], keys.Order(StringComparer.Ordinal));
+    }
+
+    private sealed class FakeSource(string category, params QuestionGroup[] groups) : IQuestionSource
+    {
+        public string Category => category;
+
+        public IReadOnlyList<QuestionGroup> CreateGroups(QuestionCatalog catalog) => groups;
+    }
+
+    private sealed class ListLogger : ILogger<RoundExporter>
+    {
+        public List<(LogLevel Level, string Text)> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) => Messages.Add((logLevel, formatter(state, exception)));
     }
 
     private sealed class TestFactory(string path) : IDbContextFactory<CatalogDbContext>

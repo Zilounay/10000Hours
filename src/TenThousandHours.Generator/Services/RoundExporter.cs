@@ -13,6 +13,14 @@ namespace TenThousandHours.Services;
 
 public sealed record HourFileAnswer(string Label, string? Image, string? Detail);
 
+/// <summary>One part of a round's <c>recipe</c> (T43).</summary>
+/// <param name="Tool">The item is not used up.</param>
+public sealed record HourFileRecipePart(string Label, int Count, string? Image, bool Tool);
+
+/// <param name="Recipe">
+/// Only written for a question with a recipe: hours without one stay exactly as they were (and as the client and the
+/// archive expect from hours published before it).
+/// </param>
 public sealed record HourFileRound(
     long Round,
     string? Question,
@@ -20,7 +28,25 @@ public sealed record HourFileRound(
     IReadOnlyList<HourFileAnswer>? Answers,
     int? Correct,
     string? ItemName = null,
-    string? Category = null);
+    string? Category = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<HourFileRecipePart>? Recipe = null);
+
+/// <summary>The image paths of an hour: tiles by page ID, other pictures by their <c>ExtraImages</c> key.</summary>
+public sealed record HourImagePaths(
+    IReadOnlyDictionary<long, string> ByPageId,
+    IReadOnlyDictionary<string, string> ByKey)
+{
+    public static readonly HourImagePaths None = new(new Dictionary<long, string>(), new Dictionary<string, string>());
+
+    public IEnumerable<string> All => ByPageId.Values.Concat(ByKey.Values).Distinct(StringComparer.Ordinal);
+
+    /// <summary>The key wins over the page ID. A missing picture is null: never the tile in place of another picture.</summary>
+    public string? For(long? pageId, string? key) =>
+        key is not null ? ByKey.GetValueOrDefault(key)
+        : pageId is { } id ? ByPageId.GetValueOrDefault(id)
+        : null;
+}
 
 public sealed record HourFile(
     int Version,
@@ -138,7 +164,13 @@ public sealed class RoundExporter(
     public static HourFile BuildHourFile(
         DateTime hourStartUtc,
         IReadOnlyList<GeneratedQuizQuestion?> questions,
-        IReadOnlyDictionary<long, string> imagePaths)
+        IReadOnlyDictionary<long, string> imagePaths) =>
+        BuildHourFile(hourStartUtc, questions, new HourImagePaths(imagePaths, new Dictionary<string, string>()));
+
+    public static HourFile BuildHourFile(
+        DateTime hourStartUtc,
+        IReadOnlyList<GeneratedQuizQuestion?> questions,
+        HourImagePaths imagePaths)
     {
         if (questions.Count != RoundsPerHour)
         {
@@ -146,28 +178,37 @@ public sealed class RoundExporter(
         }
 
         var firstRound = new DateTimeOffset(hourStartUtc, TimeSpan.Zero).ToUnixTimeSeconds() / RoundSeconds;
-        string? ImageFor(long? pageId) =>
-            pageId is { } id && imagePaths.TryGetValue(id, out var path) ? path : null;
-
         var rounds = questions
             .Select((question, index) => question is null
                 ? new HourFileRound(firstRound + index, null, null, null, null)
-                : new HourFileRound(
-                    firstRound + index,
-                    question.Question,
-                    ImageFor(question.QuestionItemPageId),
-                    question.Answers
-                        .Select(answer => new HourFileAnswer(
-                            answer.Label,
-                            ImageFor(answer.ItemPageId),
-                            answer.RevealDetail))
-                        .ToArray(),
-                    question.CorrectAnswerIndex,
-                    question.ItemName,
-                    question.Category))
+                : BuildRound(firstRound + index, question, imagePaths))
             .ToArray();
 
         return new HourFile(1, GameSlug, FormatUtc(hourStartUtc), RoundSeconds, QuestionSeconds, rounds);
+    }
+
+    private static HourFileRound BuildRound(long round, GeneratedQuizQuestion question, HourImagePaths imagePaths)
+    {
+        var recipe = question.Recipe is { Count: > 0 } parts
+            ? parts
+                .Select(part => new HourFileRecipePart(part.Label, part.Count, imagePaths.For(part.ItemPageId, null), part.IsTool))
+                .ToArray()
+            : null;
+        return new HourFileRound(
+            round,
+            question.Question,
+            // The contract: a question with a recipe shows the recipe, not a picture or an item name.
+            recipe is null ? imagePaths.For(question.QuestionItemPageId, question.QuestionImageKey) : null,
+            question.Answers
+                .Select(answer => new HourFileAnswer(
+                    answer.Label,
+                    imagePaths.For(answer.ItemPageId, answer.ImageKey),
+                    answer.RevealDetail))
+                .ToArray(),
+            question.CorrectAnswerIndex,
+            recipe is null ? question.ItemName : null,
+            question.Category,
+            recipe);
     }
 
     public async Task<ExportResult> ExportAsync(
@@ -225,18 +266,14 @@ public sealed class RoundExporter(
         Directory.CreateDirectory(roundsDirectory);
         var hoursWritten = 0;
         var imagesCopied = 0;
+        var missingImagesReported = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (hour, hourPath, questions) in pending)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var pageIds = questions
-                .Where(question => question is not null)
-                .SelectMany(question => question!.Answers.Select(answer => answer.ItemPageId)
-                    .Append(question.QuestionItemPageId))
-                .OfType<long>()
-                .Distinct()
-                .ToArray();
-            var imagePaths = await ResolveImagesAsync(pageIds, imageDirectory, cancellationToken);
-            imagesCopied += CopyImages(imagePaths.Values, imageDirectory, outputDirectory);
+            var (pageIds, imageKeys) = ImagesUsedBy(questions);
+            var imagePaths = await ResolveImagesAsync(
+                pageIds, imageKeys, imageDirectory, missingImagesReported, cancellationToken);
+            imagesCopied += CopyImages(imagePaths.All, imageDirectory, outputDirectory);
 
             var json = SerializeHourFile(BuildHourFile(hour, questions, imagePaths));
             WriteAtomically(hourPath, json);
@@ -283,43 +320,126 @@ public sealed class RoundExporter(
     }
 
     /// <summary>
-    /// Maps page id to its "images/{pageId}.{ext}?v={hash}" path, only for images that exist on disk. The file keeps its
-    /// name when its picture changes, and Cloudflare and the browsers keep a copy for a day. The content hash gives a
-    /// changed picture a new address, so nobody sees the old one.
+    /// The pictures an hour shows: tiles by page ID and other pictures by key. A picture that the hour file will not
+    /// show (the tile of an answer that has another picture, the question's picture beside a recipe) is left out.
     /// </summary>
-    private async Task<IReadOnlyDictionary<long, string>> ResolveImagesAsync(
-        long[] pageIds,
-        string imageDirectory,
-        CancellationToken cancellationToken)
+    internal static (long[] PageIds, string[] ImageKeys) ImagesUsedBy(IEnumerable<GeneratedQuizQuestion?> questions)
     {
-        var result = new Dictionary<long, string>();
-        if (pageIds.Length == 0)
+        var pageIds = new List<long?>();
+        var keys = new List<string?>();
+        foreach (var question in questions.OfType<GeneratedQuizQuestion>())
         {
-            return result;
-        }
-
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var keys = await dbContext.CatalogItems
-            .AsNoTracking()
-            .Where(item => pageIds.Contains(item.PageId) && item.ImageStorageKey != null)
-            .Select(item => new { item.PageId, item.ImageStorageKey })
-            .ToListAsync(cancellationToken);
-        foreach (var key in keys)
-        {
-            var fileName = Path.GetFileName(key.ImageStorageKey!);
-            var filePath = Path.Combine(imageDirectory, fileName);
-            if (File.Exists(filePath))
+            if (question.Recipe is { Count: > 0 } recipe)
             {
-                var version = ImageVersion(await File.ReadAllBytesAsync(filePath, cancellationToken));
-                result[key.PageId] = $"images/{fileName}?v={version}";
+                pageIds.AddRange(recipe.Select(part => part.ItemPageId));
+            }
+            else if (question.QuestionImageKey is not null)
+            {
+                keys.Add(question.QuestionImageKey);
             }
             else
             {
-                logger.LogWarning("Image file {File} for page {PageId} is missing; exporting without it.", fileName, key.PageId);
+                pageIds.Add(question.QuestionItemPageId);
+            }
+
+            foreach (var answer in question.Answers)
+            {
+                if (answer.ImageKey is not null)
+                {
+                    keys.Add(answer.ImageKey);
+                }
+                else
+                {
+                    pageIds.Add(answer.ItemPageId);
+                }
             }
         }
 
-        return result;
+        return (
+            pageIds.OfType<long>().Distinct().ToArray(),
+            keys.OfType<string>().Distinct(StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>
+    /// Maps page id to its "images/{pageId}.{ext}?v={hash}" path, and an extra picture's key (<c>clean:{pageId}</c>)
+    /// to "images/{pageId}-clean.webp?v={hash}", only for images that exist on disk. The file keeps its name when its
+    /// picture changes, and Cloudflare and the browsers keep a copy for a day. The content hash gives a changed
+    /// picture a new address, so nobody sees the old one.
+    /// </summary>
+    /// <param name="missingReported">The extra pictures already reported missing in this export: one warning each.</param>
+    private async Task<HourImagePaths> ResolveImagesAsync(
+        long[] pageIds,
+        string[] imageKeys,
+        string imageDirectory,
+        ISet<string> missingReported,
+        CancellationToken cancellationToken)
+    {
+        var byPageId = new Dictionary<long, string>();
+        var byKey = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (pageIds.Length == 0 && imageKeys.Length == 0)
+        {
+            return new HourImagePaths(byPageId, byKey);
+        }
+
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        if (pageIds.Length > 0)
+        {
+            var keys = await dbContext.CatalogItems
+                .AsNoTracking()
+                .Where(item => pageIds.Contains(item.PageId) && item.ImageStorageKey != null)
+                .Select(item => new { item.PageId, item.ImageStorageKey })
+                .ToListAsync(cancellationToken);
+            foreach (var key in keys)
+            {
+                var fileName = Path.GetFileName(key.ImageStorageKey!);
+                if (await PathOfAsync(fileName, imageDirectory, cancellationToken) is { } path)
+                {
+                    byPageId[key.PageId] = path;
+                }
+                else
+                {
+                    logger.LogWarning("Image file {File} for page {PageId} is missing; exporting without it.", fileName, key.PageId);
+                }
+            }
+        }
+
+        if (imageKeys.Length > 0)
+        {
+            var storageKeys = await dbContext.ExtraImages
+                .AsNoTracking()
+                .Where(image => imageKeys.Contains(image.Key) && image.StorageKey != null)
+                .ToDictionaryAsync(image => image.Key, image => image.StorageKey!, StringComparer.Ordinal, cancellationToken);
+            foreach (var key in imageKeys)
+            {
+                var fileName = storageKeys.TryGetValue(key, out var storageKey) ? Path.GetFileName(storageKey) : null;
+                if (fileName is not null && await PathOfAsync(fileName, imageDirectory, cancellationToken) is { } path)
+                {
+                    byKey[key] = path;
+                }
+                else if (missingReported.Add(key))
+                {
+                    logger.LogWarning(
+                        "Picture {Key} ({File}) is missing; exporting without it.",
+                        key,
+                        fileName ?? "not downloaded");
+                }
+            }
+        }
+
+        return new HourImagePaths(byPageId, byKey);
+    }
+
+    /// <summary>"images/{fileName}?v={hash}", or null when the file is not on disk.</summary>
+    private static async Task<string?> PathOfAsync(string fileName, string imageDirectory, CancellationToken cancellationToken)
+    {
+        var filePath = Path.Combine(imageDirectory, fileName);
+        if (!File.Exists(filePath))
+        {
+            return null;
+        }
+
+        var version = ImageVersion(await File.ReadAllBytesAsync(filePath, cancellationToken));
+        return $"images/{fileName}?v={version}";
     }
 
     /// <summary>The first 8 hex digits of the SHA-256 of the image.</summary>

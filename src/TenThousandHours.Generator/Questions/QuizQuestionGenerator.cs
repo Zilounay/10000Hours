@@ -5,14 +5,33 @@ using TenThousandHours.Services;
 
 namespace TenThousandHours.Questions;
 
+/// <param name="ImageKey">
+/// A picture that is not the item's tile, such as <c>clean:{pageId}</c> (an <c>ExtraImages</c> key). It wins over
+/// <paramref name="ItemPageId"/> for the picture.
+/// </param>
 public sealed record QuizAnswerOption(
     string Label,
     long? ItemPageId = null,
-    string? RevealDetail = null);
+    string? RevealDetail = null,
+    string? ImageKey = null);
+
+/// <summary>One item of a recipe shown with the question (a craft or a barter).</summary>
+/// <param name="Count">A whole number, at least 1.</param>
+/// <param name="ItemPageId">The page whose tile is the part's picture; null for none.</param>
+/// <param name="IsTool">The item is not used up.</param>
+public sealed record RecipePart(string Label, int Count, long? ItemPageId, bool IsTool);
 
 /// <param name="ItemName">The item the question is about; null when it is not about one item.</param>
 /// <param name="IsComparison">The answers are the items to choose from, so they are part of the question.</param>
 /// <param name="Category">Filled in by the generator.</param>
+/// <param name="Recipe">
+/// The recipe shown with the question, at most <see cref="QuizQuestionGenerator.MaxRecipeParts"/> parts in feed order.
+/// The hour file then has no picture and no item name for the question.
+/// </param>
+/// <param name="QuestionImageKey">
+/// A picture that is not the item's tile, such as <c>clean:{pageId}</c>. It wins over
+/// <paramref name="QuestionItemPageId"/>.
+/// </param>
 public sealed record GeneratedQuizQuestion(
     string Question,
     IReadOnlyList<QuizAnswerOption> Answers,
@@ -20,12 +39,36 @@ public sealed record GeneratedQuizQuestion(
     long? QuestionItemPageId = null,
     string? ItemName = null,
     bool IsComparison = false,
-    string? Category = null)
+    string? Category = null,
+    IReadOnlyList<RecipePart>? Recipe = null,
+    string? QuestionImageKey = null)
 {
-    /// <summary>Two questions with the same identity are the same question to a player.</summary>
-    internal string Identity => IsComparison
-        ? string.Join('\n', Answers.Select(answer => answer.Label).Order(StringComparer.Ordinal).Prepend(Question))
-        : $"{Question}\n{ItemName}";
+    /// <summary>
+    /// Two questions with the same identity are the same question to a player. The picture key and the recipe are
+    /// part of it: "What do these components craft into?" has the same text and no item name for every recipe.
+    /// </summary>
+    internal string Identity
+    {
+        get
+        {
+            var identity = IsComparison
+                ? string.Join('\n', Answers.Select(answer => answer.Label).Order(StringComparer.Ordinal).Prepend(Question))
+                : $"{Question}\n{ItemName}";
+            if (QuestionImageKey is not null)
+            {
+                identity += $"\nimage:{QuestionImageKey}";
+            }
+
+            if (Recipe is not null)
+            {
+                identity += "\nrecipe:" + string.Join(
+                    '|',
+                    Recipe.Select(part => $"{part.Count}x {part.Label} ({part.ItemPageId}){(part.IsTool ? " tool" : string.Empty)}"));
+            }
+
+            return identity;
+        }
+    }
 }
 
 /// <summary>
@@ -36,6 +79,9 @@ public sealed record GeneratedQuizQuestion(
 /// </summary>
 public sealed class QuizQuestionGenerator
 {
+    /// <summary>The most parts a recipe may have (the data contract; the site shows at most this many).</summary>
+    public const int MaxRecipeParts = 7;
+
     private const int RoundsPerHour = RoundExporter.RoundsPerHour;
 
     private readonly IDbContextFactory<CatalogDbContext> _dbContextFactory;
@@ -131,11 +177,20 @@ public sealed class QuizQuestionGenerator
         for (var index = 0; index < RoundsPerHour; index++)
         {
             var round = hour * RoundsPerHour + index;
-            questions[index] = GenerateRound(round, rotations, question => asked.Add(question.Identity));
+            questions[index] = GenerateRound(
+                round,
+                rotations,
+                question => HasValidRecipe(question) && asked.Add(question.Identity));
         }
 
         return questions;
     }
+
+    /// <summary>A recipe that the data contract does not allow is refused, so another subject is asked instead.</summary>
+    internal static bool HasValidRecipe(GeneratedQuizQuestion question) =>
+        question.Recipe is null
+        || (question.Recipe.Count is > 0 and <= MaxRecipeParts
+            && question.Recipe.All(part => part.Count > 0 && !string.IsNullOrWhiteSpace(part.Label)));
 
     private GeneratedQuizQuestion? GenerateRound(
         long round,

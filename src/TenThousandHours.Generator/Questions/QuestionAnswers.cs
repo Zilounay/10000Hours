@@ -50,6 +50,26 @@ internal static class QuestionAnswers
     }
 
     /// <summary>
+    /// Like <see cref="Create"/>, but the last answer stays last ("This is not a valid craft" is always answer 4).
+    /// Only the answers before it are shuffled.
+    /// </summary>
+    public static GeneratedQuizQuestion CreateWithLastFixed(string question, List<AnswerOption> answers, Random random)
+    {
+        if (answers.Count == 0)
+        {
+            throw new ArgumentException("A question needs answers.", nameof(answers));
+        }
+
+        var shuffled = answers.Take(answers.Count - 1).ToList();
+        Shuffle(shuffled, random);
+        shuffled.Add(answers[^1]);
+        return new GeneratedQuizQuestion(
+            question,
+            shuffled.Select(answer => answer.Option).ToArray(),
+            shuffled.FindIndex(answer => answer.IsCorrect));
+    }
+
+    /// <summary>
     /// Four options for a highest/lowest question: the subject and three others with values near it, all different,
     /// mostly items that players know (<see cref="AnswerPicker"/>) and never two colour variants of one item.
     /// Null when there are not enough different values.
