@@ -77,4 +77,9 @@ Questions batch (hideout, crafts, barters, trader levels, Name this item, weight
 - T54 · done · haiku failed, retried on sonnet (high) · new weights (sum 48); scheduler now scores the shortfall against the wanted spread (5 within a category, 2 within a family), then evenness; fixtures for the five new categories; 24 h stats within +-1 of the table, item-names exactly 15 per hour; 606 tests. Open: RoundStats repeat check ignores picture and recipe (2 false positives); the schedule changes for all hours not yet prepared
 - T55 · done · haiku · docs/catalog-data.md: five rows, sections for each new category, weights and schedule, gamedata and name-candidates; 5 statements listed as unchecked in the agent report (clean picture size, file extension, pool sizes)
 - T57 · done · sonnet · /weights page ("Questions Weights" footer link on every page), a test ties the table to appsettings.json; 203 web tests; real 1920 and 360 px checks not possible (1434 px window, 360 px iframe)
-- T56 · todo · opus · final verification, then release (web first)
+- T56 · done · opus · build + 606 generator + 203 web tests green; 24 h stats match the table; every invalid craft absent from the 214 real crafts; old categories byte-identical per slot; workflow fits. Findings fixed as T58-T62 below; not fixed (LOW): Icebreaker model kit and AK-74M parts name hints, no Intelligence Center group, craft times read "2 h 36 min 40 s". [Gil] strike look-alikes that cannot be told apart from the picture via excludedItems (list in the T56 report, repeated at the end)
+- T58 · todo · sonnet · HIGH web: every answer reserves the same detail space (the right answer was visible during the question)
+- T59 · todo · sonnet · HIGH item-names: no misspelling mode for items whose picture prints the name (about 15)
+- T60 · todo · sonnet · MEDIUM barter-costs: no free 50/50
+- T61 · todo · sonnet · MEDIUM craft-into: product never inside its own recipe
+- T62 · todo · sonnet · MEDIUM hideout: kinds weighted 4:1:1

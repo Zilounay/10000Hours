@@ -17,7 +17,16 @@
   "excludedItems": [
     "BNTI Zhuk body armor (Press)", "EOTech XPS3-2 holographic sight", "Schmidt & Bender PM II 3-20x50 34mm riflescope",
     "Schmidt & Bender PM II 5-25x56 34mm riflescope", "Zenit RK-0 tactical foregrip", "Zenit RK-1 tactical foregrip",
-    "Zenit RK-6 tactical foregrip"
+    "Zenit RK-6 tactical foregrip",
+    // The clean picture itself prints the name (checked by eye, T59), so asking it would be trivial.
+    "Alyonka chocolate bar", "Bottle of Dan Jackiel whiskey", "Bottle of OLOLO Multivitamins", "Can of Majaica coffee beans",
+    "Clin window cleaner", "Crickent lighter", "FireKlean gun lube", "LVNDMARK's rat poison", "Malboro Cigarettes",
+    "Ortodontox toothpaste", "PAID AntiRoach spray", "Press pass (issued for NoiceGuy)", "Schaman shampoo",
+    "Shustrilo sealing foam", "Slickers chocolate bar", "Tube of Poxeram cold welding",
+    "Ultralink satellite communication module", "Wilston cigarettes", "Apollo Soyuz cigarettes", "BakeEzy cook book",
+    "42 Signature Blend English Tea", "Pack of Tarker dried meat", "TerraGroup \"Blue Folders\" materials",
+    "Burris FastFire 3 reflex sight", "Leupold DeltaPoint Reflex Sight", "Steiner LAS/TAC 2 tactical flashlight",
+    "Daniel Defense WAVE QD sound suppressor"
   ],
   "entries": [
     // The starting list of the plan (3.5).

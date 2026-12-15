@@ -276,7 +276,7 @@ public sealed class BarterQuestionTests
     }
 
     [Fact]
-    public void Costs_has_one_changed_count_and_two_real_barters_of_other_items_and_never_another_recipe_of_the_item()
+    public void Costs_has_a_changed_count_and_one_real_barter_of_another_item_with_its_own_twin_and_never_another_recipe_of_the_item()
     {
         var realLabelsOfOthers = new Dictionary<string, HashSet<string>>();
         foreach (var offer in _barters.GroupBy(barter => barter.Offer.PageId))
@@ -292,8 +292,8 @@ public sealed class BarterQuestionTests
             var correct = question.Answers[question.CorrectAnswerIndex].Label;
             Assert.DoesNotContain(wrong, mine.Contains);
 
-            // Two are real barters of other items at the trader. The changed count may also happen to be one.
-            Assert.InRange(wrong.Count(others.Contains), 2, 3);
+            // One is a real barter of another item at the trader. The changed counts may also happen to be some.
+            Assert.InRange(wrong.Count(others.Contains), 1, 3);
 
             // One has the same items as the right recipe with exactly one count different.
             var right = correct.Split(" + ");
@@ -407,6 +407,25 @@ public sealed class BarterQuestionTests
             new HashSet<string> { "1x Alpha crate", "3x Alpha crate", "4x Alpha crate" },
             new Random(1)));
     }
+    [Fact]
+    public void Costs_has_two_pairs_of_answers_so_the_right_one_is_not_the_only_repeated_item()
+    {
+        var questions = Costs();
+        Assert.NotEmpty(questions);
+        foreach (var question in questions)
+        {
+            var groups = question.Answers
+                .Select((answer, index) => (Items: string.Join('+', answer.Label.Split(" + ").Select(part => part[(part.IndexOf("x ", StringComparison.Ordinal) + 2)..]).Order()), index))
+                .GroupBy(entry => entry.Items)
+                .ToList();
+            // Two groups of two answers (same items, other counts), with no item in common.
+            Assert.Equal(2, groups.Count);
+            Assert.All(groups, group => Assert.Equal(2, group.Count()));
+            Assert.Contains(groups, group => group.Any(entry => entry.index == question.CorrectAnswerIndex));
+            Assert.Empty(groups[0].Key.Split('+').Intersect(groups[1].Key.Split('+')));
+        }
+    }
+
 
     [Fact]
     public void A_count_of_one_never_becomes_zero()
