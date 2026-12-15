@@ -94,6 +94,28 @@ namespace TenThousandHours.Data.Migrations
                     b.ToTable("CatalogItems");
                 });
 
+            modelBuilder.Entity("TenThousandHours.Data.ExtraImage", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceUrl")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StorageKey")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("ExtraImages");
+                });
+
             modelBuilder.Entity("TenThousandHours.Data.FeedQuest", b =>
                 {
                     b.Property<string>("TaskId")
@@ -144,6 +166,28 @@ namespace TenThousandHours.Data.Migrations
                     b.HasKey("TaskId");
 
                     b.ToTable("FeedQuests");
+                });
+
+            modelBuilder.Entity("TenThousandHours.Data.FeedRecord", b =>
+                {
+                    b.Property<string>("Kind")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("SyncedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Kind", "Key");
+
+                    b.ToTable("FeedRecords");
                 });
 
             modelBuilder.Entity("TenThousandHours.Data.ItemStat", b =>

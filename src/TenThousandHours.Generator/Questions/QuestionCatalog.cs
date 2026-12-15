@@ -70,6 +70,23 @@ public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyLis
     /// <summary>The quests of the game's feed (T23). Never the wiki's quest pages.</summary>
     public IReadOnlyList<QuizQuest> Quests { get; init; } = [];
 
+    /// <summary>The hideout station levels (T42). <see cref="QuizHideoutLevel.Usable"/> says whether questions may use one.</summary>
+    public IReadOnlyList<QuizHideoutLevel> HideoutLevels { get; init; } = [];
+
+    /// <summary>
+    /// Every craft of the feed, also the ones no question uses: the invalid-craft check needs all of them.
+    /// </summary>
+    public IReadOnlyList<QuizCraft> Crafts { get; init; } = [];
+
+    /// <summary>The trader barters, without the barters of Ref (the Arena trader, who takes GP coins).</summary>
+    public IReadOnlyList<QuizBarter> Barters { get; init; } = [];
+
+    /// <summary>Every loyalty level of every trader. A question picks the traders it wants.</summary>
+    public IReadOnlyList<QuizTraderLevel> TraderLevels { get; init; } = [];
+
+    /// <summary>The trader whose barters are not loaded (Arena, GP coins).</summary>
+    internal const string ExcludedBarterTrader = "Ref";
+
     private const string TraderPaysStatKey = "vendor_price";
     private const string TraderChargesStatKey = "trader_buy_price";
 
@@ -138,11 +155,41 @@ public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyLis
             }
         }
 
+        var usable = items.Select(item => item.PageId).ToHashSet();
+        var feedRecords = await dbContext.FeedRecords
+            .AsNoTracking()
+            .OrderBy(record => record.Kind)
+            .ThenBy(record => record.Key)
+            .ToListAsync();
         return new QuestionCatalog(items, await LoadOffersAsync(dbContext, items))
         {
-            Quests = await LoadQuestsAsync(dbContext)
+            Quests = await LoadQuestsAsync(dbContext),
+            HideoutLevels = ReadRecords<QuizHideoutLevel>(feedRecords, FeedRecordKinds.HideoutLevel)
+                .Select(level => level with { Usable = level.Items.All(item => IsUsable(item, usable)) })
+                .ToArray(),
+            Crafts = ReadRecords<QuizCraft>(feedRecords, FeedRecordKinds.Craft)
+                .Select(craft => craft with
+                {
+                    Usable = craft.Items.Append(craft.Product).All(item => IsUsable(item, usable))
+                })
+                .ToArray(),
+            Barters = ReadRecords<QuizBarter>(feedRecords, FeedRecordKinds.Barter)
+                .Where(barter => !string.Equals(barter.Trader, ExcludedBarterTrader, StringComparison.OrdinalIgnoreCase))
+                .Select(barter => barter with
+                {
+                    Usable = barter.Items.Append(barter.Offer).All(item => IsUsable(item, usable))
+                })
+                .ToArray(),
+            TraderLevels = ReadRecords<QuizTraderLevel>(feedRecords, FeedRecordKinds.TraderLevel).ToArray()
         };
     }
+
+    /// <summary>An item is usable when it matched an active catalog item whose type is in use (those are in <paramref name="usable"/>).</summary>
+    private static bool IsUsable(RecipeItem item, IReadOnlySet<long> usable) =>
+        item.PageId is { } pageId && usable.Contains(pageId);
+
+    private static IEnumerable<T> ReadRecords<T>(IReadOnlyList<FeedRecord> records, string kind) =>
+        records.Where(record => record.Kind == kind).Select(record => GameDataJson.Deserialize<T>(record.Json));
 
     private static async Task<IReadOnlyList<QuizQuest>> LoadQuestsAsync(CatalogDbContext dbContext)
     {

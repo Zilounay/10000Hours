@@ -9,6 +9,7 @@ public sealed class CatalogSyncJob(
     WikiCatalogImporter catalogImporter,
     TarkovTraderPriceSyncClient traderPriceSyncClient,
     TarkovQuestSyncClient questSyncClient,
+    TarkovGameDataSyncClient gameDataSyncClient,
     PopularitySync popularitySync,
     ItemImageSync imageSync,
     IDbContextFactory<CatalogDbContext> dbContextFactory,
@@ -18,6 +19,7 @@ public sealed class CatalogSyncJob(
     {
         await catalogImporter.ImportInitialCatalogAsync(cancellationToken);
         await SyncQuestsAsync(cancellationToken);
+        await SyncGameDataAsync(cancellationToken);
         await SyncPopularityAsync(cancellationToken);
         await imageSync.SyncAsync(cancellationToken);
     }
@@ -36,6 +38,7 @@ public sealed class CatalogSyncJob(
         await catalogImporter.DiscoverAndImportNewPagesAsync(cancellationToken);
         await traderPriceSyncClient.SyncPricesAsync(cancellationToken);
         await SyncQuestsAsync(cancellationToken);
+        await SyncGameDataAsync(cancellationToken);
         await SyncPopularityAsync(cancellationToken);
         await imageSync.SyncAsync(cancellationToken);
         HttpRequestCounter.Log(logger);
@@ -60,6 +63,19 @@ public sealed class CatalogSyncJob(
         ILogger logger,
         CancellationToken cancellationToken) =>
         TryAsync(sync, "The quest feed could not be synchronized; the stored quests stay as they are.", logger, cancellationToken);
+
+    private Task SyncGameDataAsync(CancellationToken cancellationToken) =>
+        TrySyncGameDataAsync(gameDataSyncClient.SyncAsync, logger, cancellationToken);
+
+    /// <summary>
+    /// The hideout, craft, barter and trader feeds are separate downloads: when one fails, a warning is logged and the
+    /// stored rows stay, and everything else still syncs.
+    /// </summary>
+    internal static Task TrySyncGameDataAsync(
+        Func<CancellationToken, Task> sync,
+        ILogger logger,
+        CancellationToken cancellationToken) =>
+        TryAsync(sync, "The hideout, craft, barter and trader feeds could not be synchronized; the stored rows stay as they are.", logger, cancellationToken);
 
     private Task SyncPopularityAsync(CancellationToken cancellationToken) =>
         TrySyncPopularityAsync(popularitySync.SyncAsync, logger, cancellationToken);
@@ -91,6 +107,10 @@ public sealed class CatalogSyncJob(
     /// <summary>Refreshes the quests only. Unlike in a sync, a failure is an error here: it is all this command does.</summary>
     public Task SyncQuestsOnlyAsync(CancellationToken cancellationToken) =>
         questSyncClient.SyncQuestsAsync(cancellationToken);
+
+    /// <summary>Refreshes the hideout, craft, barter and trader data only. A failure is an error here, as for the quests.</summary>
+    public Task SyncGameDataOnlyAsync(CancellationToken cancellationToken) =>
+        gameDataSyncClient.SyncAsync(cancellationToken);
 
     /// <summary>Refreshes the popularity tiers only, for example after a change of popularity-overrides.json.</summary>
     public Task SyncPopularityOnlyAsync(CancellationToken cancellationToken) =>

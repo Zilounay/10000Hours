@@ -1,0 +1,33 @@
+{
+ "data": {
+  "hideout_area_13_name": "Library",
+  "hideout_area_17_name": "Air Filtering Unit",
+  "hideout_area_18_name": "Solar Power",
+  "hideout_area_20_name": "Bitcoin Farm",
+  "hideout_area_22_name": "Defective Wall",
+  "hideout_area_24_name": "Weapon Rack",
+  "hideout_area_26_name": "Gear Rack",
+  "hideout_area_5_name": "Heating",
+  "hideout_area_6_name": "Water Collector",
+  "hideout_area_7_name": "Medstation",
+  "hideout_area_10_name": "Workbench",
+  "hideout_area_9_name": "Rest Space",
+  "hideout_area_4_name": "Generator",
+  "hideout_area_0_name": "Vents",
+  "hideout_area_11_name": "Intelligence Center",
+  "hideout_area_15_name": "Illumination",
+  "hideout_area_3_name": "Stash",
+  "hideout_area_12_name": "Shooting Range",
+  "hideout_area_16_name": "Hall of Fame",
+  "hideout_area_2_name": "Lavatory",
+  "hideout_area_1_name": "Security",
+  "hideout_area_8_name": "Nutrition Unit",
+  "HideoutManagement": "Hideout Management",
+  "Endurance": "Endurance",
+  "Attention": "Attention",
+  "Health": "Health",
+  "Vitality": "Vitality",
+  "Strength": "Strength",
+  "Metabolism": "Metabolism"
+ }
+}
