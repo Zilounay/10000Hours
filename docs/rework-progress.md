@@ -63,7 +63,7 @@ Next: T41 (2026-12-16). Also: Gil corrects the item tiers (popularity-overrides.
 Questions batch (hideout, crafts, barters, trader levels, Name this item, weights page), plan in `docs/plan-hideout-barters.md`, approved by Gil 2026-12-15 (no boss questions, no money requirement). The main session coordinates; agents run in git worktrees:
 - Site: game page banner "10000Hours.meme", "Choose a game" moved to the bottom, no "How to play" in the /game footer · done · coordinator · 190 web tests
 - T42 · done · sonnet (high) · FeedRecords + ExtraImages tables, gamedata sync, typed catalog; real DB copy stored 68 levels, 214 crafts, 888 barters, 42 trader levels; 449 tests
-- T43 · todo · opus · recipe and picture keys in the hour file
+- T43 · done · opus · `recipe` + clean picture keys in the hour file, fixed last answer, identity fix; old hours byte-identical; 496 tests on main
 - T44 · done · sonnet · show recipes in the game and the archive; 196 web tests; not deployed yet (web goes live before the first recipe hour); real 360 px phone check still open
 - T45 · done · haiku · five new categories as stubs at weight 0; 439 tests
 - T46 · done · sonnet · clean item pictures: 882 files, 85 MB on a DB copy, 477 tests; the next real `sync`/`images` downloads about 85 MB; name patterns are substrings ("ring" hits "Spring") - T53 to decide
