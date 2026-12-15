@@ -29,6 +29,8 @@ const ui = {
   dot: byId("dot"),
   score: byId("score"),
   streak: byId("streak"),
+  wrong: byId("wrong"),
+  accuracy: byId("accuracy"),
   questionItem: byId("question-item"),
   questionImage: byId("question-image"),
   recipe: byId("recipe"),
@@ -190,17 +192,26 @@ function viewFor(round, hour) {
 
 // ---------- Score ----------
 
-let score = { score: 0, streak: 0, lastRound: 0 };
+let score = { score: 0, wrong: 0, streak: 0, lastRound: 0 };
+
+function showScore() {
+  setText(ui.score, String(score.score));
+  setText(ui.wrong, String(score.wrong));
+  setText(ui.streak, String(score.streak));
+  const total = score.score + score.wrong;
+  setText(ui.accuracy, total ? `${Math.round((score.score / total) * 100)}%` : "–");
+}
 
 function loadScore() {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (stored && [stored.score, stored.streak, stored.lastRound].every(Number.isFinite)) score = stored;
+    if (stored && [stored.score, stored.streak, stored.lastRound].every(Number.isFinite)) {
+      score = { ...stored, wrong: Number.isFinite(stored.wrong) ? stored.wrong : 0 };
+    }
   } catch {
     // Storage blocked or damaged: keep the values in memory.
   }
-  setText(ui.score, String(score.score));
-  setText(ui.streak, String(score.streak));
+  showScore();
 }
 
 /** Counts a vote once its round is revealed. A skipped round does not break the streak. */
@@ -209,14 +220,13 @@ function settle(vote) {
   loadScore(); // another tab may have counted this round already
   if (vote.round <= score.lastRound) return;
   const right = vote.choice === vote.correct;
-  score = { score: score.score + (right ? 1 : 0), streak: right ? score.streak + 1 : 0, lastRound: vote.round };
+  score = { score: score.score + (right ? 1 : 0), wrong: score.wrong + (right ? 0 : 1), streak: right ? score.streak + 1 : 0, lastRound: vote.round };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(score));
   } catch {
     // Not persisted.
   }
-  setText(ui.score, String(score.score));
-  setText(ui.streak, String(score.streak));
+  showScore();
 }
 
 // ---------- Socket ----------
