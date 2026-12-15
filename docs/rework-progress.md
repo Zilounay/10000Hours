@@ -75,6 +75,6 @@ Questions batch (hideout, crafts, barters, trader levels, Name this item, weight
 - T52 · removed (no boss questions)
 - T53 · done · opus · Name this item: pool 394 subjects (304 curated in item-names.json, 90 automatic), `name-candidates` command; 606 tests. [Gil] review the name-candidates output and strike lines via excludedItems; the pool is empty locally until `images` has downloaded the clean pictures (the Rounds workflow `sync` does it)
 - T54 · done · haiku failed, retried on sonnet (high) · new weights (sum 48); scheduler now scores the shortfall against the wanted spread (5 within a category, 2 within a family), then evenness; fixtures for the five new categories; 24 h stats within +-1 of the table, item-names exactly 15 per hour; 606 tests. Open: RoundStats repeat check ignores picture and recipe (2 false positives); the schedule changes for all hours not yet prepared
-- T55 · todo · haiku · docs/catalog-data.md
+- T55 · done · haiku · docs/catalog-data.md: five rows, sections for each new category, weights and schedule, gamedata and name-candidates; 5 statements listed as unchecked in the agent report (clean picture size, file extension, pool sizes)
 - T57 · done · sonnet · /weights page ("Questions Weights" footer link on every page), a test ties the table to appsettings.json; 203 web tests; real 1920 and 360 px checks not possible (1434 px window, 360 px iframe)
 - T56 · todo · opus · final verification, then release (web first)
