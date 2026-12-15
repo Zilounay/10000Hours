@@ -1,3 +1,4 @@
+import { normalizeRecipe } from "./recipe.js";
 import { setupReport } from "./report.js";
 import { createVoteSocket } from "./vote-socket.js";
 
@@ -29,6 +30,7 @@ const ui = {
   streak: byId("streak"),
   questionItem: byId("question-item"),
   questionImage: byId("question-image"),
+  recipe: byId("recipe"),
   question: byId("question"),
   countdownBlock: byId("countdown-block"),
   countdownLabel: byId("countdown-label"),
@@ -79,6 +81,39 @@ function setImage(slot, path) {
   };
   image.src = dataUrl(path);
   slot.append(image);
+}
+
+/** Fills the recipe row: a tile for each part with a "x2" badge and a "tool" tag. Hidden when there is no recipe. */
+function setRecipe(list, parts) {
+  list.replaceChildren();
+  setHidden(list, parts.length === 0);
+  for (const part of parts) {
+    const item = document.createElement("li");
+    item.className = "recipe-part";
+    const tile = document.createElement("span");
+    tile.className = "recipe-tile";
+    const picture = document.createElement("span");
+    picture.className = "recipe-picture";
+    setImage(picture, part.image);
+    tile.append(picture);
+    if (part.count > 1) {
+      const badge = document.createElement("span");
+      badge.className = "recipe-count";
+      badge.textContent = `×${part.count}`;
+      tile.append(badge);
+    }
+    if (part.tool) {
+      const tag = document.createElement("span");
+      tag.className = "recipe-tool";
+      tag.textContent = "tool";
+      tile.append(tag);
+    }
+    const label = document.createElement("span");
+    label.className = "recipe-label";
+    label.textContent = part.label;
+    item.append(tile, label);
+    list.append(item);
+  }
 }
 
 // ---------- Clock ----------
@@ -275,6 +310,7 @@ function renderRound(view) {
   ui.questionItem.textContent = itemName;
   setHidden(ui.questionItem, !itemName);
   setImage(ui.questionImage, entry?.image);
+  setRecipe(ui.recipe, view.kind === "question" ? normalizeRecipe(entry.recipe) : []);
   if (view.kind === "loading") ui.question.replaceChildren(bar(), bar("short"));
   else ui.question.textContent = entry ? entry.question : MESSAGES[view.kind];
 
@@ -372,7 +408,8 @@ function preload(round) {
   const entry = hours.get(start)?.rounds?.get(round);
   if (!entry) return;
   preloadedRound = round;
-  for (const path of [entry.image, ...(entry.answers ?? []).map((answer) => answer.image)]) {
+  const parts = normalizeRecipe(entry.recipe).map((part) => part.image);
+  for (const path of [entry.image, ...parts, ...(entry.answers ?? []).map((answer) => answer.image)]) {
     if (path) new Image().src = dataUrl(path);
   }
 }

@@ -1,4 +1,5 @@
 import { ROUND_MS } from "./game-room";
+import { normalizeRecipe } from "../public/recipe.js";
 import { hourPath } from "./report";
 import { absoluteUrl } from "./site";
 
@@ -151,6 +152,23 @@ function picture(dataOrigin: string, path: unknown, alt: string): string {
   return `<span class="past-picture"><img src="${escapeHtml(`${dataOrigin}/${file}`)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async"></span>`;
 }
 
+/** The parts of a craft as a row of small tiles: "x2" badge, "tool" tag, and the name under each picture. */
+function renderRecipe(raw: unknown, dataOrigin: string): string {
+  const parts = normalizeRecipe(raw);
+  if (parts.length === 0) return "";
+  const items = parts.map((part) =>
+    [
+      '<li class="past-recipe-part">',
+      picture(dataOrigin, part.image, part.label),
+      part.count > 1 ? `<span class="past-recipe-count">&times;${part.count}</span>` : "",
+      part.tool ? '<span class="past-recipe-tool">tool</span>' : "",
+      `<span class="past-recipe-label">${escapeHtml(part.label)}</span>`,
+      "</li>",
+    ].join(""),
+  );
+  return `<ul class="past-recipe">${items.join("")}</ul>`;
+}
+
 function renderRound(entry: Entry, dataOrigin: string): string {
   const time = new Date(entry.round * ROUND_MS).toISOString().slice(11, 19);
   const question = str(entry.question);
@@ -183,6 +201,7 @@ function renderRound(entry: Entry, dataOrigin: string): string {
     `<p class="past-meta">${time} UTC &middot; ${category ? `${escapeHtml(category)} &middot; ` : ""}#${entry.round}</p>`,
     item ? `<p class="past-item">${escapeHtml(item)}</p>` : "",
     picture(dataOrigin, entry.image, item || question),
+    renderRecipe(entry.recipe, dataOrigin),
     `<h2>${escapeHtml(question)}</h2>`,
     `<ol class="past-answers">${list.join("")}</ol>`,
     "</article>",
