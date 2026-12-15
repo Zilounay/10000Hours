@@ -745,3 +745,44 @@ The coordinator fixes high-severity findings (as small tickets on a Sonnet agent
 4. **[Gil]** AdSense → Ads → By ad unit → **Display ad**, fixed size 300x600 → give the coordinator the `data-ad-slot` number. Coordinator: set `ADSENSE_SLOT`, deploy, check one real ad at 1920 px. *Only after Google approves the site.*
 5. **[Gil]** Search Console: add the domain (DNS TXT in Cloudflare) and submit `/sitemap.xml`.
 6. **[Gil] Never click your own ads, and don't ask anyone to.** That is the fastest way to lose the account.
+
+### T41 — Todo for 2026-12-16: finish the AdSense launch and the open points (coordinator + [Gil])
+
+**Where things stand (2026-12-15).** T32–T39 are done, merged and live, and step 1 of T40 (release checks) passed: pages, `/ads.txt`, `/privacy`, `/sitemap.xml`, a vote showing at the reveal, 404 for the running hour in the archive. Ads are still off (`ADSENSE_SLOT` is empty). Live now: AdSense mode (one right rail, no refresh), `ads.txt` and the verification meta tag, `/how-to-play`, `/about`, `/faq`, `/questions`, `robots.txt`, the sitemap, the updated privacy page, the tip link.
+
+**Start the session** by asking Gil which of the [Gil] steps are done and for the decisions below. Don't wait on them for the coordinator's part.
+
+**[Gil] steps, in this order:**
+
+1. AdSense → Sites → add `10000hours.meme` → verify (meta tag) → **Request review**.
+2. AdSense → Privacy & messaging → create and publish the **European regulations message**.
+3. AdSense → Ads → By site → turn **Auto ads and overlay formats off** for `10000hours.meme`. Otherwise the same script adds its own side rails and pop-ups, which breaks the one-sticky-ad rule.
+4. After Google approves the site: create a **300x600 display ad unit** and give the coordinator its `data-ad-slot` number.
+5. Search Console: add the domain (DNS TXT in Cloudflare) and submit `/sitemap.xml`.
+6. Never click your own ads, and don't ask anyone to.
+
+**Coordinator, when the slot number is there:** steps 1–3 must be done first. Set `ADSENSE_SLOT`, merge, deploy, run the live checks, check one real ad at 1920 px.
+
+**Open issues (Gil decides or does):**
+
+- **Analytics:** no live page contains the Cloudflare beacon (checked with curl and headless Chrome from an EU machine), although Automatic Setup is on. Gil checks whether Web Analytics skips EU visitors, or gives the site token (the snippet then goes in every page, the archive template included). Until then the privacy page says "may use"; reword to "uses" once it runs.
+- **Licence wording:** the footers, `/about` and the README say the wiki is CC BY-SA, but the wiki says CC BY-NC-SA (non-commercial). Gil accepted the risk for the questions; the archive now republishes much more of the data. Question for Gil: should the footer say NC, or stay as it is?
+- **Traffic limit:** `/questions*` and `/sitemap.xml` share the free daily Worker quota with voting and reports, so a scraper could stop votes for the rest of a day. Gil adds the free Cloudflare rate-limiting rule on `/questions*`.
+- **Link preview:** `og:image` is the 32 px favicon. A larger site image from Gil would look better (then use the large Twitter card).
+
+**Small findings from the review, not fixed (only if Gil wants them):**
+
+- A resize below the breakpoints hides an ad that already loaded (`display: none` in `app.css`), a grey area under AdSense rules.
+- The "Next hour" link of an archive page is fixed when the page is rendered and cached for a day, so the newest hour can lack it for up to a day.
+- Nitro mode loads its script on the home and privacy pages too.
+
+**Decisions already made (for information):**
+
+- The archive starts at 2026-12-14 09:00 UTC: older hours show trader levels and accuracy questions, which the wording rules forbid.
+- Pushes to `main` bypass GitHub's require-pull-request rule (allowed for Gil's account).
+- Git Bash rewrites arguments that start with `/` (use `MSYS_NO_PATHCONV=1`), and test output piped through `grep` hides the exit status: in T35 a failing test reached `main` that way (the deploy workflow blocked it; fixed). Check the exit status before merging or pushing.
+- `src/TenThousandHours.Generator/Data/CatalogDbContext.cs` had an uncommitted blank line that is Gil's: leave it alone.
+
+**Also still open from before:** Gil corrects the item tiers (`popularity-overrides.json`) and does the two-device and phone lock checks of T10.
+
+**Done when:** one real ad shows at 1920 px on the live game page (or Google has not approved the site yet, and that is recorded), and each open issue is done or declined by Gil.

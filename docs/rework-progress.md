@@ -44,6 +44,7 @@ Monetization part 2 (Nitro declined, AdSense now; coordinator may merge + deploy
 - T38 · done · haiku · tip link (plain PayPal link) in every footer and at the end of /about; 190 web tests
 - T39 · done · opus · no code bugs that block the release; Auto ads must be off before the slot goes live ([Gil]); medium: licence wording with the archive, Worker quota against scrapers
 - T40 · step 1 done, rest [Gil] · coordinator · released and checked live 2026-12-15 (pages, /ads.txt, /privacy, /sitemap.xml, a vote at the reveal, archive 404 for the running hour); ads stay off. Steps below
+- T41 · todo (2026-12-16) · coordinator + Gil · finish the AdSense launch and the open points; all details in the plan
 
 [Gil] steps for T40, in this order:
 1. AdSense: Sites, add 10000hours.meme, verify (meta tag), Request review.
@@ -57,4 +58,4 @@ Also [Gil]: the analytics beacon is not in the live pages (check Web Analytics i
 
 Release (2026-12-14): the full review is done, main is pushed, "Web" and "Rounds" are green. The hours from 09:00 UTC that day were replaced by hand with the new questions (allowed by Gil, see "Key rules").
 
-Next: Gil corrects the item tiers (popularity-overrides.json) and does the phone checks of T10.
+Next: T41 (2026-12-16). Also: Gil corrects the item tiers (popularity-overrides.json) and does the phone checks of T10.
