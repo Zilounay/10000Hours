@@ -65,7 +65,7 @@ Questions batch (hideout, crafts, barters, trader levels, Name this item, weight
 - T42 · todo · sonnet (high) · feed data tables, sync, typed catalog
 - T43 · todo · opus · recipe and picture keys in the hour file
 - T44 · todo · sonnet · show recipes in the game and the archive
-- T45 · todo · haiku · five new categories as stubs at weight 0
+- T45 · done · haiku · five new categories as stubs at weight 0; 439 tests
 - T46 · todo · sonnet · clean item pictures
 - T47 · todo · sonnet · hideout build questions
 - T48 · todo · sonnet · trader level questions (reputation, player level)
