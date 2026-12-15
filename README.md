@@ -163,24 +163,33 @@ The only fixed cost is the domain registration. Everything else is within free t
 
 ## Ads
 
-Ads are **off**. `web/public/ads.js` has one constant, `NITRO_SITE_ID`, and while it is empty no third-party script is
-loaded, nothing is requested and no space is visible.
+Ads are **off** until `ADSENSE_SLOT` is set. The network is AdSense (`AD_NETWORK = "adsense"` in `web/public/ads.js`).
+While the slot is empty, no script is loaded, nothing is requested and no space is visible.
 
-- When it is set, the page adds Nitro's script (`https://s.nitropay.com/ads-<id>.js`, never proxied or bundled) after the
-  first paint and creates one placement on each side of the game (`aside.ad-rail` in `game.html`). A blocked script leaves
-  the page as it was.
+- Verification: every HTML page has `<meta name="google-adsense-account" content="ca-pub-3560915501153590">`, which
+  verifies the site without loading any Google script. `web/public/ads.txt` holds the AdSense line and is served as
+  `text/plain` (it is a static file, not a redirect).
+- When `ADSENSE_SLOT` is set, the page loads AdSense's script once, after the first paint, and pushes one
+  `<ins class="adsbygoogle">` into the right rail (`#ad-right`, `aside.ad-rail-right` in `game.html`). The left rail stays empty.
 - Rails show from 1425 px wide (160x600) and 1705 px (300x600), when the window is also 640 px high. They are fixed,
   start 150 px from the game column and are reserved by the CSS, so nothing moves when an ad loads or stays empty.
-  Refresh is 30 s, only while visible, at most 240 times.
-- **Demo:** `/game?ads=demo` shows labelled boxes of the exact sizes and loads nothing from Nitro.
-- The privacy page is `/privacy` (linked from the footers; it holds Nitro's "Do Not Sell" element).
+- **No refresh:** one ad per page load, whatever the rounds do.
+- **Demo:** `/game?ads=demo` shows labelled boxes of the exact sizes and loads nothing external.
+- The privacy page is `/privacy`, linked from the footers.
 
 To turn ads on:
 
-1. Set `NITRO_SITE_ID` in `web/public/ads.js`.
-2. Add `web/public/_redirects` with `/ads.txt https://api.nitropay.com/v1/ads-<id>.txt 301`.
+1. Create the display ad unit in AdSense and set its number as `ADSENSE_SLOT` in `web/public/ads.js`.
+2. Deploy, then open `/game` and check that one ad appears on the right at wide widths only.
+3. After the deploy, open `/ads.txt` and check that it answers with the line above.
+
+To go back to Nitro (its entry point needs about 100,000 views a month):
+
+1. Set `AD_NETWORK = "nitro"` and `NITRO_SITE_ID` in `web/public/ads.js`. Nitro mode puts a placement on each side
+   and refreshes it, as it did before T32; that code path is unchanged.
+2. Add Nitro's line to `web/public/ads.txt`, on its own line, keeping the AdSense line. Do not use a redirect there:
+   the static file would take precedence.
 3. In Nitro's panel, turn its consent box on.
-4. After the deploy, open `/ads.txt` and check that it answers.
 
 ## Credits
 
