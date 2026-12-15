@@ -63,6 +63,7 @@ builder.Services.AddSingleton(new ImageStore(Path.GetFullPath(
     builder.Environment.ContentRootPath)));
 builder.Services.AddSingleton<TarkovFeedSource>();
 builder.Services.AddSingleton<ItemImageSync>();
+builder.Services.AddSingleton<ExtraImageSync>();
 builder.Services.AddSingleton<WikiRecentChangesClient>();
 builder.Services.AddSingleton<WikiChangeMonitor>();
 builder.Services.AddSingleton<WikiCatalogApiClient>();
