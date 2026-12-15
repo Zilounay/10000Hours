@@ -99,6 +99,19 @@ public static class QuestionLookup
         lines.Add($"Item: {entry.ItemName ?? "(none recorded)"}");
         lines.Add($"Category: {entry.Category ?? "(none recorded)"}");
         lines.Add($"Image: {AbsoluteUrl(root, entry.Image)}");
+        if (entry.Recipe is { Count: > 0 } recipe)
+        {
+            lines.Add("Recipe:");
+            foreach (var part in recipe)
+            {
+                lines.Add($"  {FormatRecipePart(part.Label, part.Count, part.Tool)}");
+                if (part.Image is not null)
+                {
+                    lines.Add($"     image: {AbsoluteUrl(root, part.Image)}");
+                }
+            }
+        }
+
         lines.Add("Answers:");
         var answers = entry.Answers ?? [];
         for (var index = 0; index < answers.Count; index++)
@@ -119,6 +132,10 @@ public static class QuestionLookup
 
         return lines;
     }
+
+    /// <summary>"2x Pack of sugar", "1x Screwdriver (tool)": one part of a recipe, for the console.</summary>
+    public static string FormatRecipePart(string label, int count, bool tool) =>
+        $"{count}x {label}{(tool ? " (tool)" : string.Empty)}";
 
     private static string TrimOrigin(string origin) => origin.TrimEnd('/');
 

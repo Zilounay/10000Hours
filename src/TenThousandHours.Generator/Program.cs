@@ -328,12 +328,22 @@ static async Task PrintSampleAsync(QuizQuestionGenerator generator, string[] arg
         Console.WriteLine($"#{printed} (round {round}, {question.Category}) "
             + (question.ItemName is { } itemName ? $"[{itemName}] " : string.Empty)
             + question.Question
-            + (question.QuestionItemPageId is { } pageId ? $"  [image of page {pageId}]" : string.Empty));
+            + (question.QuestionImageKey is { } imageKey ? $"  [image {imageKey}]"
+                : question.QuestionItemPageId is { } pageId ? $"  [image of page {pageId}]"
+                : string.Empty));
+        if (question.Recipe is { Count: > 0 } recipe)
+        {
+            Console.WriteLine("    Recipe: " + string.Join(
+                ", ",
+                recipe.Select(part => QuestionLookup.FormatRecipePart(part.Label, part.Count, part.IsTool))));
+        }
+
         for (var answer = 0; answer < question.Answers.Count; answer++)
         {
             var option = question.Answers[answer];
             Console.WriteLine($"    {(char)('A' + answer)}) {option.Label}"
                 + (option.RevealDetail is null ? string.Empty : $"   ({option.RevealDetail})")
+                + (option.ImageKey is null ? string.Empty : $"   [image {option.ImageKey}]")
                 + (answer == question.CorrectAnswerIndex ? "   <== correct" : string.Empty));
         }
     }

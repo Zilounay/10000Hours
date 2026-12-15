@@ -124,6 +124,103 @@ public sealed class QuestionRotationTests : IAsyncLifetime
         Assert.All(questions.Take(20), Assert.NotNull);
     }
 
+    // ---- T43: recipes, picture keys and the fixed last answer ----
+
+    private const string CraftText = "What do these components craft into at the Workbench?";
+
+    private static GeneratedQuizQuestion Craft(params RecipePart[] recipe) =>
+        new(CraftText, [new("a"), new("b"), new("c"), new("This is not a valid craft")], 0, Recipe: recipe);
+
+    private static RecipePart Part(string label, int count = 1, bool tool = false) => new(label, count, null, tool);
+
+    [Fact]
+    public async Task Craft_questions_with_different_recipes_are_different_questions_in_one_hour()
+    {
+        // Two recipes only. The same text and no item name: without the recipe in the identity the hour would get one.
+        var recipes = new[]
+        {
+            new[] { Part("Pack of sugar", 2), Part("Screwdriver", tool: true) },
+            new[] { Part("Pack of sugar", 3), Part("Screwdriver", tool: true) }
+        };
+        var generator = TestCatalog.CreateGenerator(
+            _catalog,
+            new Dictionary<string, int> { ["crafts"] = 1 },
+            [
+                new FakeSource(
+                    "crafts",
+                    new QuestionGroup(
+                        "g",
+                        [QuestionKind.Create("craft-into", [0, 1], subject => $"{subject}", (subject, _) => Craft(recipes[subject]))]))
+            ]);
+
+        var hour = new List<GeneratedQuizQuestion>();
+        for (var round = 180_000L; round < 180_180; round++)
+        {
+            if (await generator.GenerateAsync(RoundExporter.GameSlug, round, TestContext.Current.CancellationToken) is { } question)
+            {
+                hour.Add(question);
+            }
+        }
+
+        Assert.Equal(2, hour.Count);
+        Assert.Equal(2, hour.Select(question => question.Recipe![0].Count).Distinct().Count());
+    }
+
+    [Fact]
+    public void The_identity_includes_the_recipe_and_the_picture_key()
+    {
+        var sugar = Craft(Part("Pack of sugar", 2), Part("Screwdriver", tool: true));
+        Assert.Equal(sugar.Identity, Craft(Part("Pack of sugar", 2), Part("Screwdriver", tool: true)).Identity);
+        Assert.NotEqual(sugar.Identity, Craft(Part("Pack of sugar", 3), Part("Screwdriver", tool: true)).Identity);
+        Assert.NotEqual(sugar.Identity, Craft(Part("Pack of sugar", 2), Part("Screwdriver")).Identity);
+        Assert.NotEqual(sugar.Identity, Craft(Part("Pack of sugar", 2), Part("Bolts", tool: true)).Identity);
+        Assert.NotEqual(sugar.Identity, (sugar with { Recipe = null }).Identity);
+
+        GeneratedQuizQuestion NameThis(string key) =>
+            new("What is this item called?", [new("a"), new("b"), new("c"), new("d")], 0, QuestionImageKey: key);
+        Assert.Equal(NameThis("clean:1").Identity, NameThis("clean:1").Identity);
+        Assert.NotEqual(NameThis("clean:1").Identity, NameThis("clean:2").Identity);
+
+        // Questions without either keep the identity they had.
+        var plain = new GeneratedQuizQuestion("Q", [new("a")], 0, ItemName: "M855A1");
+        Assert.Equal("Q\nM855A1", plain.Identity);
+    }
+
+    [Fact]
+    public void A_recipe_outside_the_contract_is_refused()
+    {
+        Assert.True(QuizQuestionGenerator.HasValidRecipe(new GeneratedQuizQuestion("Q", [new("a")], 0)));
+        Assert.True(QuizQuestionGenerator.HasValidRecipe(Craft([.. Enumerable.Range(1, 7).Select(index => Part($"P{index}"))])));
+        Assert.False(QuizQuestionGenerator.HasValidRecipe(Craft([.. Enumerable.Range(1, 8).Select(index => Part($"P{index}"))])));
+        Assert.False(QuizQuestionGenerator.HasValidRecipe(Craft()));
+        Assert.False(QuizQuestionGenerator.HasValidRecipe(Craft(Part("Bolts", 0))));
+        Assert.False(QuizQuestionGenerator.HasValidRecipe(Craft(Part(" "))));
+    }
+
+    [Fact]
+    public void The_last_answer_stays_last_and_the_others_are_shuffled()
+    {
+        var firstPlaces = new HashSet<string>();
+        for (var seed = 0; seed < 200; seed++)
+        {
+            var correct = seed % 4;
+            var answers = new[] { "Item 1", "Item 2", "Item 3", "This is not a valid craft" }
+                .Select((label, index) => new AnswerOption(new QuizAnswerOption(label), index == correct))
+                .ToList();
+
+            var question = QuestionAnswers.CreateWithLastFixed(CraftText, answers, new Random(seed));
+
+            Assert.Equal(4, question.Answers.Count);
+            Assert.Equal("This is not a valid craft", question.Answers[3].Label);
+            Assert.Equal(answers[correct].Option.Label, question.Answers[question.CorrectAnswerIndex].Label);
+            Assert.Equal(correct == 3, question.CorrectAnswerIndex == 3);
+            Assert.Equal(["Item 1", "Item 2", "Item 3"], question.Answers.Take(3).Select(answer => answer.Label).Order());
+            firstPlaces.Add(question.Answers[0].Label);
+        }
+
+        Assert.Equal(3, firstPlaces.Count);
+    }
+
     [Fact]
     public void A_category_without_a_source_is_logged_once()
     {
