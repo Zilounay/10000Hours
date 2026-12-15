@@ -36,6 +36,7 @@ public sealed class QuestionCategoryTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         FillCatalog(_catalog);
+        _catalog.AddGameData();
         new QuestWorld().AddTo(_catalog);
         await _catalog.SaveAsync(TestContext.Current.CancellationToken);
         var generator = TestCatalog.CreateGenerator(_catalog);
