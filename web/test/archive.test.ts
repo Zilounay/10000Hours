@@ -229,7 +229,7 @@ describe("an ended hour", () => {
       expect(body).toContain('<meta name="google-adsense-account" content="ca-pub-3560915501153590">');
       expect(body).toContain('<link rel="stylesheet" href="/app.css">');
       const footer = /<footer[\s\S]*<\/footer>/.exec(body)![0];
-      for (const path of ["/how-to-play", "/questions", "/about", "/faq", "/privacy"]) expect(footer).toContain(`href="${path}"`);
+      for (const path of ["/how-to-play", "/questions", "/about", "/faq", "/privacy", "/weights"]) expect(footer).toContain(`href="${path}"`);
       expect(footer).toContain('href="https://www.paypal.com/ncp/payment/WZ79TNCZDBWEY" target="_blank" rel="noopener">Toss the dev a few roubles ☕</a>');
     }
     expect(new Set(pages.map((p) => /<title>(.*)<\/title>/.exec(p.body)![1])).size).toBe(3);

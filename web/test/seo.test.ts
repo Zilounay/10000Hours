@@ -8,6 +8,7 @@ import game from "../public/game.html?raw";
 import howToPlay from "../public/how-to-play.html?raw";
 import home from "../public/index.html?raw";
 import privacy from "../public/privacy.html?raw";
+import weights from "../public/weights.html?raw";
 import robots from "../public/robots.txt?raw";
 import wrangler from "../wrangler.jsonc?raw";
 
@@ -22,6 +23,7 @@ const pages: Record<string, { html: string; path: string }> = {
   about: { html: about, path: "/about" },
   faq: { html: faq, path: "/faq" },
   privacy: { html: privacy, path: "/privacy" },
+  weights: { html: weights, path: "/weights" },
 };
 
 const content = (html: string, name: string) => {
@@ -36,7 +38,7 @@ describe("pages", () => {
     expect(html).toContain(`<link rel="canonical" href="${SITE}${path}">`);
   });
 
-  it.each(["home", "game", "how-to-play"])("%s has OpenGraph and Twitter tags with an absolute image of the site", (name) => {
+  it.each(["home", "game", "how-to-play", "weights"])("%s has OpenGraph and Twitter tags with an absolute image of the site", (name) => {
     const { html, path } = pages[name];
     expect(content(html, "og:title")).toBeTruthy();
     expect(content(html, "og:description")).toBe(content(html, "description"));
@@ -78,6 +80,7 @@ describe("sitemap", () => {
   it("lists every public page and the archive hours of the last 7 days, and nothing else", () => {
     const list = locs(sitemapXml(NOW));
     for (const path of STATIC_PAGES) expect(list).toContain(`${SITE}${path}`);
+    expect(list).toContain(`${SITE}/weights`);
     const hours = endedHours(NOW).map((start) => `${SITE}/questions/${hourKey(start)}`);
     expect(hours.length).toBe(7 * 24);
     expect(list).toEqual([...STATIC_PAGES.map((p) => `${SITE}${p}`), ...hours]);

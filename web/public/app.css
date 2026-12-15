@@ -755,6 +755,44 @@ a.game-button:focus-visible {
   margin-bottom: 0.4rem;
 }
 
+/* Questions Weights page (weights.html): the table scrolls sideways inside its box on a narrow screen. */
+
+.text-page .table-wrap {
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+.weights-table {
+  width: 100%;
+  min-width: 34rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.weights-table th,
+.weights-table td {
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  text-align: left;
+  vertical-align: top;
+}
+
+.weights-table thead th,
+.weights-table tfoot th,
+.weights-table tfoot td {
+  color: #fff;
+  font-weight: 700;
+}
+
+.weights-table td:nth-child(n + 3),
+.weights-table thead th:nth-child(n + 3) {
+  text-align: right;
+}
+
+.weights-table td:nth-child(n + 3) {
+  white-space: nowrap;
+}
+
 /* Past questions (rendered by the Worker, src/archive.ts) */
 
 .archive-link {
