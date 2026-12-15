@@ -636,6 +636,115 @@ a.game-button:focus-visible {
   margin-bottom: 0.4rem;
 }
 
+/* Past questions (rendered by the Worker, src/archive.ts) */
+
+.archive-link {
+  margin: 0.75rem 0 0;
+}
+
+.text-page .hour-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.text-page .hour-list li {
+  margin: 0;
+}
+
+.hour-list a {
+  display: block;
+  padding: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 0.5rem;
+  text-align: center;
+}
+
+/* 180 rounds with pictures: the browser skips the layout of those off screen. */
+.past-round {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 0.75rem;
+  background: #1b2230;
+  overflow-wrap: anywhere;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 24rem;
+}
+
+.text-page .past-round h2 {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.past-meta {
+  margin: 0 0 0.5rem;
+  color: #8d98aa;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.past-item {
+  margin: 0 0 0.5rem;
+  color: #aeb8cc;
+  font-weight: 600;
+}
+
+.past-picture {
+  display: block;
+  width: 8rem;
+  height: 8rem;
+  max-width: 100%;
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.past-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.past-answers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.text-page .past-answers li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: 0.5rem;
+  background: #252f40;
+}
+
+.text-page .past-answers li.is-correct {
+  border-color: #55d68b;
+  background: #17613a;
+}
+
+.past-detail,
+.past-correct {
+  font-size: 0.8rem;
+}
+
+@media (max-width: 520px) {
+  .past-answers {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Side ads. Each rail is reserved at its full size, so an ad that loads, refreshes or stays empty moves nothing.
    Rails start 150 px from the game column (48rem, centred) and are fixed, so they never cover it. */
 
