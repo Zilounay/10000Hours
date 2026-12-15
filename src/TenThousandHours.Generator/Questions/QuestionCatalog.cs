@@ -84,6 +84,12 @@ public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyLis
     /// <summary>Every loyalty level of every trader. A question picks the traders it wants.</summary>
     public IReadOnlyList<QuizTraderLevel> TraderLevels { get; init; } = [];
 
+    /// <summary>
+    /// The clean pictures (<c>ExtraImages</c> key <c>clean:{pageId}</c>) that were downloaded: page id to file name. Only
+    /// "Name this item" uses them; whether the file is still on disk is checked where the image folder is known.
+    /// </summary>
+    public IReadOnlyDictionary<long, string> CleanImages { get; init; } = new Dictionary<long, string>();
+
     /// <summary>The trader whose barters are not loaded (Arena, GP coins).</summary>
     internal const string ExcludedBarterTrader = "Ref";
 
@@ -180,8 +186,30 @@ public sealed record QuestionCatalog(IReadOnlyList<QuizItem> Items, IReadOnlyLis
                     Usable = barter.Items.Append(barter.Offer).All(item => IsUsable(item, usable))
                 })
                 .ToArray(),
-            TraderLevels = ReadRecords<QuizTraderLevel>(feedRecords, FeedRecordKinds.TraderLevel).ToArray()
+            TraderLevels = ReadRecords<QuizTraderLevel>(feedRecords, FeedRecordKinds.TraderLevel).ToArray(),
+            CleanImages = await LoadCleanImagesAsync(dbContext)
         };
+    }
+
+    private static async Task<IReadOnlyDictionary<long, string>> LoadCleanImagesAsync(CatalogDbContext dbContext)
+    {
+        const string prefix = "clean:";
+        var rows = await dbContext.ExtraImages
+            .AsNoTracking()
+            .Where(image => image.Key.StartsWith(prefix) && image.StorageKey != null)
+            .Select(image => new { image.Key, image.StorageKey })
+            .ToListAsync();
+        var images = new Dictionary<long, string>();
+        foreach (var row in rows)
+        {
+            if (long.TryParse(row.Key[prefix.Length..], System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out var pageId))
+            {
+                images[pageId] = Path.GetFileName(row.StorageKey!);
+            }
+        }
+
+        return images;
     }
 
     /// <summary>An item is usable when it matched an active catalog item whose type is in use (those are in <paramref name="usable"/>).</summary>
