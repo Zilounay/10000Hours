@@ -190,6 +190,7 @@ To go back to Nitro (its entry point needs about 100,000 views a month):
 2. Nitro hosts its own `ads.txt`: delete `web/public/ads.txt` and add `web/public/_redirects` with
    `/ads.txt https://api.nitropay.com/v1/ads-<id>.txt 301`.
 3. In Nitro's panel, turn its consent box on.
+4. Put back `<span data-ccpa-link="1"></span>` (Nitro's "Do Not Sell" element) at the end of the footer text in `web/public/index.html`, `web/public/game.html` and `web/public/privacy.html`. It is removed while AdSense is the network.
 
 ## Credits
 
