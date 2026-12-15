@@ -164,7 +164,7 @@ describe("an ended hour", () => {
   });
 
   it("escapes everything that comes from the hour file", async () => {
-    const at = hourAt(15);
+    const at = hourAt(27);
     const bad = `<script>x</script>"'&`;
     const nasty = {
       round: at / 20_000 + 3,
@@ -175,7 +175,7 @@ describe("an ended hour", () => {
       correct: 0,
       category: bad,
     };
-    const res = await get("/questions/2026121506", found(at, [nasty, { round: at / 20_000 + 4, question: "q", answers, correct: 0, category: "constructor" }]));
+    const res = await get("/questions/2026122706", found(at, [nasty, { round: at / 20_000 + 4, question: "q", answers, correct: 0, category: "constructor" }]));
     expect(res.status).toBe(200);
     expect(res.body).not.toContain("<script");
     expect(res.body).not.toContain('" onerror="');
