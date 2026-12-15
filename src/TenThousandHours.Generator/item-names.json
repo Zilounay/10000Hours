@@ -15,6 +15,11 @@
   ],
   // A picture that cannot be told apart from a look-alike, or one more near-identical small mod.
   "excludedItems": [
+    // Struck by Gil, 2026-12-16: look-alikes that cannot be told apart from the picture, and unreadable misspellings.
+    "AKMN", "AKMS", "AKMSN", "AKS-74UN", "AKS-74UB", "AKS-74N", "AK-74", "AK-101", "AK-102", "AK-104", "AK-105", "MP7A2", "NL545 DI", "Mk 17",
+    "M60E6", "Glock 18C", "HighCom Striker ULACH IIIA helmet", "Gruppa 99 T20 backpack", "EOTech EXPS3-0 holographic sight",
+    "Flat screwdriver", "Flat screwdriver (Long)", "Flash drive with Prapor's hash codes", "Flash drive with Mr. Kerman's hash codes",
+    "Steyr AUG Ase Utra S Series SL7i 5.56x45 sound suppressor", "Bottle of Pevko Light beer", "Set of files \"Master\"",
     "BNTI Zhuk body armor (Press)", "EOTech XPS3-2 holographic sight", "Schmidt & Bender PM II 3-20x50 34mm riflescope",
     "Schmidt & Bender PM II 5-25x56 34mm riflescope", "Zenit RK-0 tactical foregrip", "Zenit RK-1 tactical foregrip",
     "Zenit RK-6 tactical foregrip",
@@ -30,12 +35,11 @@
   ],
   "entries": [
     // The starting list of the plan (3.5).
-    { "item": "AKS-74U", "lookAlikes": ["AKS-74UN", "AKS-74UB", "AKS-74"] },
-    { "item": "AKM", "lookAlikes": ["AKMN", "AKMS", "AKMSN"] },
-    { "item": "AK-74N", "lookAlikes": ["AK-74", "AK-74M", "AKS-74N"] },
-    { "item": "AK-104", "lookAlikes": ["AK-102", "AK-103", "AK-105"] },
+    { "item": "AKS-74U", "lookAlikes": ["AK-74M", "AK-545 Short", "MPX"] },
+    { "item": "AKM", "lookAlikes": ["RD-704", "AK-12", "AK-74M"] },
+    { "item": "AK-74N", "lookAlikes": ["AK-74M", "AK-12", "RD-704"] },
     { "item": "MP-155", "lookAlikes": ["MP-153", "MP-133", "MP-18"] },
-    { "item": "MP7A1", "lookAlikes": ["MP7A2", "MP5K-N", "MP9"] },
+    { "item": "MP7A1", "lookAlikes": ["MP5K-N", "MP9", "MPX"] },
     { "item": "MP9-N", "lookAlikes": ["MP9", "MPX", "MP5"] },
     { "item": "PKP", "lookAlikes": ["PKM", "RPK-16", "RPD"] },
     { "item": "RPDN", "lookAlikes": ["RPD", "RPK-16", "PKM"] },
@@ -123,14 +127,12 @@
     { "item": "HK 416A5", "lookAlikes": ["M4A1", "TX-15 DML", "ADAR 2-15"] },
     { "item": "TX-15 DML", "lookAlikes": ["ADAR 2-15", "M4A1", "HK 416A5"] },
     { "item": "ADAR 2-15", "lookAlikes": ["TX-15 DML", "M4A1", "M16A1"] },
-    { "item": "Mk 16", "lookAlikes": ["Mk 17", "Mk47", "Mk 43 Mod 1"] },
-    { "item": "Mk 17", "lookAlikes": ["Mk 16", "SPEAR 6.8", "SA58"] },
-    { "item": "SPEAR 6.8", "lookAlikes": ["MCX", "Mk 17", "SA58"] },
+    { "item": "Mk 16", "lookAlikes": ["Mk47", "SPEAR 6.8", "MCX"] },
+    { "item": "SPEAR 6.8", "lookAlikes": ["MCX", "SA58", "Mk 16"] },
     { "item": "MCX", "lookAlikes": ["MPX", "SPEAR 6.8", "Mk 16"] },
     { "item": "MPX", "lookAlikes": ["MCX", "MP5", "MP9-N"] },
     { "item": "MP5", "lookAlikes": ["MP5K-N", "MPX", "MP7A1"] },
-    { "item": "MP5K-N", "lookAlikes": ["MP5", "MP7A2", "MP9-N"] },
-    { "item": "MP7A2", "lookAlikes": ["MP7A1", "MP5K-N", "MP9-N"] },
+    { "item": "MP5K-N", "lookAlikes": ["MP5", "MP9-N", "MPX"] },
     { "item": "UMP 45", "lookAlikes": ["MP5", "MPX", "UZI"] },
     { "item": "UZI", "lookAlikes": ["UZI PRO SMG", "UZI PRO Pistol", "MP9-N"] },
     { "item": "VSS Vintorez", "lookAlikes": ["AS VAL", "VSK-94", "9A-91"] },
@@ -150,7 +152,7 @@
     { "item": "APB", "lookAlikes": ["APS", "PB", "PM"] },
     { "item": "PM", "lookAlikes": ["PB", "APS", "TT"] },
     { "item": "TT", "lookAlikes": ["PM", "APS", "M1911A1"] },
-    { "item": "Glock 17", "lookAlikes": ["Glock 18C", "Glock 19X", "P226R"] },
+    { "item": "Glock 17", "lookAlikes": ["P226R", "M9A3", "USP .45"] },
     { "item": "M45A1", "lookAlikes": ["M1911A1", "USP .45", "M9A3"] },
     { "item": "USP .45", "lookAlikes": ["P226R", "Glock 17", "M9A3"] },
     { "item": "P226R", "lookAlikes": ["M9A3", "USP .45", "Glock 17"] },
@@ -161,13 +163,12 @@
     { "item": "AK-12", "lookAlikes": ["AK-74M", "AK-545", "AK-308"] },
     { "item": "AK-308", "lookAlikes": ["AK-12", "AK-103", "AK-545"] },
     { "item": "AK-545", "lookAlikes": ["AK-545 Short", "AK-12", "AK-74M"] },
-    { "item": "AK-545 Short", "lookAlikes": ["AK-545", "AKS-74U", "AK-105"] },
-    { "item": "NL545 GP", "lookAlikes": ["NL545 DI", "AK-545", "AK-74"] },
-    { "item": "AK-105", "lookAlikes": ["AK-104", "AK-102", "AK-74M"] },
-    { "item": "AK-103", "lookAlikes": ["AK-101", "AK-104", "AKM"] },
-    { "item": "AK-74M", "lookAlikes": ["AK-74", "AK-74N", "AK-12"] },
+    { "item": "AK-545 Short", "lookAlikes": ["AK-545", "AKS-74U", "AK-74M"] },
+    { "item": "NL545 GP", "lookAlikes": ["AK-545", "AK-74M", "AK-12"] },
+    { "item": "AK-103", "lookAlikes": ["AK-12", "AKM", "AK-308"] },
+    { "item": "AK-74M", "lookAlikes": ["AK-12", "AKM", "RD-704"] },
     { "item": "RD-704", "lookAlikes": ["AKM", "Mk47", "AK-103"] },
-    { "item": "Mk47", "lookAlikes": ["RD-704", "Mk 16", "Mk 17"] },
+    { "item": "Mk47", "lookAlikes": ["RD-704", "Mk 16", "SA58"] },
     { "item": "M700", "lookAlikes": ["T-5000M", "DVL-10", "SV-98"] },
     { "item": "T-5000M", "lookAlikes": ["M700", "DVL-10", "AXMC"] },
     { "item": "AXMC", "lookAlikes": ["TRG M10", "T-5000M", "M700"] },
@@ -176,8 +177,7 @@
     { "item": "M870", "lookAlikes": ["590A1", "MP-133", "M3 Super 90"] },
     { "item": "MP-133", "lookAlikes": ["MP-153", "MP-155", "M870"] },
     { "item": "MP-43-1C", "lookAlikes": ["MP-18", "MTs-255-12", "MP-133"] },
-    { "item": "M60E6", "lookAlikes": ["Mk 43 Mod 1", "PKM", "RPK-16"] },
-    { "item": "Mk 43 Mod 1", "lookAlikes": ["M60E6", "PKP", "RPD"] },
+    { "item": "Mk 43 Mod 1", "lookAlikes": ["PKP", "RPD", "RPK-16"] },
     { "item": "RPK-16", "lookAlikes": ["RPD", "PKP", "AK-12"] },
     { "item": "Blicky", "misspellings": ["Blickey", "Blikky", "Blicki"] },
 
@@ -201,14 +201,9 @@
     { "item": "SAS drive", "lookAlikes": ["SSD drive", "Damaged hard drive", "Secure Flash drive"] },
     { "item": "Secure Flash drive", "lookAlikes": ["Military flash drive", "Encrypted flash drive", "Military thumb drive"] },
     { "item": "Military flash drive", "lookAlikes": ["Secure Flash drive", "Military thumb drive", "Encrypted flash drive"] },
-    {
-      "item": "Flash drive with Prapor's hash codes",
-      "lookAlikes": ["Flash drive with Mr. Kerman's hash codes", "Encrypted flash drive", "Secure Flash drive"]
-    },
-    {
-      "item": "Flash drive with Mr. Kerman's hash codes",
-      "lookAlikes": ["Flash drive with Prapor's hash codes", "Military thumb drive", "Secure Flash drive"]
-    },
+    { "item": "Portable Powerbank", "misspellings": ["Portable Powerbanc", "Portable Powrebank", "Portable Powerbunk"] },
+    { "item": "Disposable syringe", "misspellings": ["Disposable syrinje", "Disposible syringe", "Disposable sirynge"] },
+    { "item": "Magnet", "misspellings": ["Manget", "Magnit", "Mgnet"] },
     { "item": "Power cord", "lookAlikes": ["Military cable", "Bundle of wires", "Paracord"] },
     { "item": "Military cable", "lookAlikes": ["Power cord", "Bundle of wires", "Military power filter"] },
     { "item": "Bundle of wires", "lookAlikes": ["Power cord", "Military cable", "Insulating tape"] },
@@ -252,7 +247,7 @@
       "lookAlikes": ["Bottle of saline solution", "Bottle of OLOLO Multivitamins", "Ox bleach"]
     },
     { "item": "Medical tools", "lookAlikes": ["Medical bloodset", "Toolset", "Sewing kit"] },
-    { "item": "Toolset", "lookAlikes": ["Medical tools", "Set of files \"Master\"", "Sewing kit"] },
+    { "item": "Toolset", "lookAlikes": ["Medical tools", "Hand drill", "Sewing kit"] },
     { "item": "Sewing kit", "lookAlikes": ["Toolset", "Medical tools", "Paracord"] },
     {
       "item": "UZRGM grenade fuze",
@@ -301,9 +296,8 @@
     { "item": "Aquamari water bottle with filter", "lookAlikes": ["Bottle of water (0.6L)", "Bottle of YMXC water", "Everclear two-stage water filter"] },
     { "item": "Canister with purified water", "lookAlikes": ["Aquamari water bottle with filter", "Bottle of water (0.6L)", "Emergency Water Ration"] },
     { "item": "Emergency Water Ration", "lookAlikes": ["Iskra ration pack", "MRE ration pack", "Bottle of water (0.6L)"] },
-    { "item": "Bottle of Tarkovskaya vodka", "lookAlikes": ["Bottle of Dan Jackiel whiskey", "Bottle of Fierce Hatchling moonshine", "Bottle of Pevko Light beer"] },
-    { "item": "Bottle of Fierce Hatchling moonshine", "lookAlikes": ["Bottle of Tarkovskaya vodka", "Bottle of Dan Jackiel whiskey", "Bottle of Pevko Light beer"] },
-    { "item": "Bottle of Pevko Light beer", "misspellings": ["Bottle of Pivko Light beer", "Bottle of Pevco Light beer", "Bottle of Pewko Light beer"] },
+    { "item": "Bottle of Tarkovskaya vodka", "lookAlikes": ["Bottle of Dan Jackiel whiskey", "Bottle of Fierce Hatchling moonshine", "Bottle of OLOLO Multivitamins"] },
+    { "item": "Bottle of Fierce Hatchling moonshine", "lookAlikes": ["Bottle of Tarkovskaya vodka", "Bottle of Dan Jackiel whiskey", "Bottle of OLOLO Multivitamins"] },
     {
       "item": "Bottle of Norvinsky Yadreniy premium kvass (0.6L)",
       "misspellings": [
@@ -355,12 +349,11 @@
 
     { "item": "Pliers", "lookAlikes": ["Pliers Elite", "Round pliers", "Nippers"] },
     { "item": "Pliers Elite", "lookAlikes": ["Pliers", "Round pliers", "Nippers"] },
-    { "item": "Screwdriver", "lookAlikes": ["Flat screwdriver", "Flat screwdriver (Long)", "Awl"] },
-    { "item": "Flat screwdriver (Long)", "lookAlikes": ["Flat screwdriver", "Screwdriver", "Awl"] },
+    { "item": "Screwdriver", "lookAlikes": ["Awl", "Toolset", "Electric drill"] },
     { "item": "Wrench", "lookAlikes": ["Pipe grip wrench", "Ratchet wrench", "Inseq gas pipe wrench"] },
     { "item": "Pipe grip wrench", "lookAlikes": ["Inseq gas pipe wrench", "Wrench", "Ratchet wrench"] },
     { "item": "Inseq gas pipe wrench", "lookAlikes": ["Pipe grip wrench", "Wrench", "Ratchet wrench"] },
-    { "item": "Hand drill", "lookAlikes": ["Electric drill", "Set of files \"Master\"", "Toolset"] },
+    { "item": "Hand drill", "lookAlikes": ["Electric drill", "Awl", "Toolset"] },
     { "item": "Electric drill", "lookAlikes": ["Hand drill", "Electric motor", "Toolset"] },
     { "item": "Metal cutting scissors", "lookAlikes": ["Nippers", "Bulbex cable cutter", "Pliers"] },
 
@@ -422,11 +415,7 @@
     { "item": "FORT Kiver-M bulletproof helmet", "lookAlikes": ["UNTAR helmet", "6B47 Ratnik-BSh helmet", "SSh-68 steel helmet"] },
     {
       "item": "HighCom Striker ACHHC IIIA helmet", "picture": "HighCom Striker ACHHC IIIA helmet (Black)",
-      "lookAlikes": ["HighCom Striker ULACH IIIA helmet", "MSA ACH TC-2001 MICH Series helmet", "MSA Gallet TC 800 High Cut combat helmet"]
-    },
-    {
-      "item": "HighCom Striker ULACH IIIA helmet", "picture": "HighCom Striker ULACH IIIA helmet (Black)",
-      "lookAlikes": ["HighCom Striker ACHHC IIIA helmet", "MSA Gallet TC 800 High Cut combat helmet", "Team Wendy EXFIL Ballistic Helmet"]
+      "lookAlikes": ["Team Wendy EXFIL Ballistic Helmet", "MSA ACH TC-2001 MICH Series helmet", "MSA Gallet TC 800 High Cut combat helmet"]
     },
     {
       "item": "MSA Gallet TC 800 High Cut combat helmet",
@@ -469,7 +458,7 @@
     { "item": "Hazard 4 Pillbox backpack", "lookAlikes": ["Hazard 4 Takedown sling backpack", "Hazard 4 Drawbridge backpack", "Oakley Mechanism heavy duty backpack"] },
     {
       "item": "Gruppa 99 T30 backpack", "picture": "Gruppa 99 T30 backpack (Black)",
-      "lookAlikes": ["Gruppa 99 T20 backpack", "Mystery Ranch Blackjack 50 backpack", "Eberlestock F5 Switchblade backpack"]
+      "lookAlikes": ["Mystery Ranch Blackjack 50 backpack", "Eberlestock F5 Switchblade backpack", "Pilgrim tourist backpack"]
     },
     { "item": "6Sh118 raid backpack", "lookAlikes": ["SSO Attack 2 raid backpack", "Tehinkom RK-PT-25 patrol backpack", "Eberlestock G2 Gunslinger II backpack"] },
     { "item": "Duffle bag", "lookAlikes": ["VKBO army bag", "Tactical sling bag", "Transformer Bag"] },
@@ -497,8 +486,8 @@
         "SIG Sauer ECHO1 1-2x30mm 30Hz thermal reflex scope"
       ]
     },
-    { "item": "EOTech XPS3-0 holographic sight", "lookAlikes": ["EOTech EXPS3-0 holographic sight", "EOTech 553 holographic sight", "EOTech HHS-1 hybrid sight"] },
-    { "item": "EOTech 553 holographic sight", "lookAlikes": ["EOTech EXPS3-0 holographic sight", "EOTech XPS3-0 holographic sight", "Vortex Razor AMG UH-1 holographic sight"] },
+    { "item": "EOTech XPS3-0 holographic sight", "lookAlikes": ["EOTech 553 holographic sight", "EOTech HHS-1 hybrid sight", "ELCAN Specter HCO holographic sight"] },
+    { "item": "EOTech 553 holographic sight", "lookAlikes": ["EOTech HHS-1 hybrid sight", "ELCAN Specter HCO holographic sight", "Vortex Razor AMG UH-1 holographic sight"] },
     { "item": "Aimpoint CompM4 reflex sight", "lookAlikes": ["Aimpoint PRO reflex sight", "Aimpoint Micro T-1 reflex sight", "Aimpoint Micro H-2 reflex sight"] },
     { "item": "Aimpoint PRO reflex sight", "lookAlikes": ["Aimpoint CompM4 reflex sight", "Aimpoint Micro T-1 reflex sight", "Aimpoint ACRO P-1 reflex sight"] },
     { "item": "Trijicon RMR reflex sight", "lookAlikes": ["Trijicon SRO reflex sight", "Trijicon MRO reflex sight", "Walther MRS reflex sight"] },
@@ -506,7 +495,7 @@
     { "item": "Valday PK-120 (1P87) reflex sight", "lookAlikes": ["Valday Krechet reflex sight", "BelOMO PK-06 reflex sight", "BelOMO PK-AA dovetail reflex sight"] },
     {
       "item": "Vortex Razor AMG UH-1 holographic sight",
-      "lookAlikes": ["EOTech EXPS3-0 holographic sight", "ELCAN Specter HCO holographic sight", "EOTech 553 holographic sight"]
+      "lookAlikes": ["EOTech HHS-1 hybrid sight", "ELCAN Specter HCO holographic sight", "EOTech 553 holographic sight"]
     },
     {
       "item": "Nightforce ATACR 7-35x56 34mm riflescope",
