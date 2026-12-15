@@ -74,7 +74,7 @@ Questions batch (hideout, crafts, barters, trader levels, Name this item, weight
 - T51 · done · sonnet (high) · barter-gives (recipe in question) and barter-costs, one group per trader; 60 samples checked against the raw feed; 530 tests; Skier (41 barters) comes up as often as Mechanic, see T56
 - T52 · removed (no boss questions)
 - T53 · done · opus · Name this item: pool 394 subjects (304 curated in item-names.json, 90 automatic), `name-candidates` command; 606 tests. [Gil] review the name-candidates output and strike lines via excludedItems; the pool is empty locally until `images` has downloaded the clean pictures (the Rounds workflow `sync` does it)
-- T54 · todo · haiku · new weights (sum 48)
+- T54 · done · haiku failed, retried on sonnet (high) · new weights (sum 48); scheduler now scores the shortfall against the wanted spread (5 within a category, 2 within a family), then evenness; fixtures for the five new categories; 24 h stats within +-1 of the table, item-names exactly 15 per hour; 606 tests. Open: RoundStats repeat check ignores picture and recipe (2 false positives); the schedule changes for all hours not yet prepared
 - T55 · todo · haiku · docs/catalog-data.md
 - T57 · todo · sonnet · "Questions Weights" page and footer link
 - T56 · todo · opus · final verification, then release (web first)
