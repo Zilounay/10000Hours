@@ -64,7 +64,7 @@ Questions batch (hideout, crafts, barters, trader levels, Name this item, weight
 - Site: game page banner "10000Hours.meme", "Choose a game" moved to the bottom, no "How to play" in the /game footer · done · coordinator · 190 web tests
 - T42 · todo · sonnet (high) · feed data tables, sync, typed catalog
 - T43 · todo · opus · recipe and picture keys in the hour file
-- T44 · todo · sonnet · show recipes in the game and the archive
+- T44 · done · sonnet · show recipes in the game and the archive; 196 web tests; not deployed yet (web goes live before the first recipe hour); real 360 px phone check still open
 - T45 · done · haiku · five new categories as stubs at weight 0; 439 tests
 - T46 · todo · sonnet · clean item pictures
 - T47 · todo · sonnet · hideout build questions
