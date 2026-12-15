@@ -68,7 +68,7 @@ Questions batch (hideout, crafts, barters, trader levels, Name this item, weight
 - T45 · done · haiku · five new categories as stubs at weight 0; 439 tests
 - T46 · todo · sonnet · clean item pictures
 - T47 · todo · sonnet · hideout build questions
-- T48 · todo · sonnet · trader level questions (reputation, player level)
+- T48 · done · sonnet (low) · trader level questions (reputation, player level), 21 subjects each; 455 tests; samples not compared row by row with the raw feed
 - T49 · todo · sonnet · craft ingredient, count, time
 - T50 · todo · opus · craft-into with invalid crafts
 - T51 · todo · sonnet (high) · barters
