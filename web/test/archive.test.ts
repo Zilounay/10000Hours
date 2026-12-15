@@ -184,6 +184,45 @@ describe("an ended hour", () => {
     expect(res.body).not.toContain("native code");
   });
 
+  it("renders a recipe as tiles with a count badge and a tool tag, and a picture-less answer beside one with a picture", async () => {
+    const at = hourAt(28, 9);
+    const first = at / 20_000;
+    const part = (n: number, extra: object = {}) => ({ label: `Part ${n}`, count: 1, image: `images/${n}.webp?v=ab12`, tool: false, ...extra });
+    const craft = {
+      round: first + 3,
+      question: "What do these components craft into?",
+      itemName: null,
+      image: null,
+      recipe: [part(1, { count: 2 }), part(2), part(3, { tool: true }), part(4), part(5), part(6), part(7)],
+      answers: [{ label: "This is not a valid craft", image: null, detail: null }, ...answers.slice(1)],
+      correct: 0,
+      category: "crafts",
+    };
+    const single = { round: first + 4, question: "What do these components craft into?", recipe: [part(9)], answers, correct: 1 };
+    const res = await get("/questions/2026122809", found(at, [craft, single]));
+    expect(res.status).toBe(200);
+    expect(res.body.match(/<ul class="past-recipe">/g)).toHaveLength(2);
+    expect(res.body.match(/class="past-recipe-part"/g)).toHaveLength(8);
+    expect(res.body).toContain('<span class="past-recipe-count">&times;2</span>');
+    expect(res.body.match(/past-recipe-tool/g)).toHaveLength(1);
+    expect(res.body).toContain('src="https://data.10000hours.meme/images/7.webp?v=ab12" alt="Part 7"');
+    expect(res.body).toContain('<span class="past-label">This is not a valid craft</span>');
+    // The rounds without a recipe have none.
+    expect(res.body.match(/class="past-round"/g)!.length).toBeGreaterThan(2);
+  });
+
+  it("escapes the labels and ignores a recipe that is not a list", async () => {
+    const at = hourAt(28, 8);
+    const first = at / 20_000;
+    const bad = { round: first + 3, question: "q", recipe: [{ label: "<b>x</b>", count: 2, image: 'a.png" onerror="x' }, null, 4], answers, correct: 0 };
+    const odd = { round: first + 4, question: "q", recipe: "nope", answers, correct: 0 };
+    const res = await get("/questions/2026122808", found(at, [bad, odd]));
+    expect(res.body).not.toContain("<b>x</b>");
+    expect(res.body).toContain("&lt;b&gt;x&lt;/b&gt;");
+    expect(res.body).not.toContain('" onerror="');
+    expect(res.body.match(/<ul class="past-recipe">/g)).toHaveLength(1);
+  });
+
   it("gives each page its own title and description, the AdSense tag and the footer", async () => {
     const pages = [await get("/questions"), await get("/questions/2026121606", found(hourAt(16))), await get("/questions/2026121607", found(hourAt(16, 7)))];
     for (const { body } of pages) {

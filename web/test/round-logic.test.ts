@@ -13,6 +13,7 @@ import {
   type SocketState,
   tally,
 } from "../src/game-room";
+import { MAX_RECIPE_PARTS, normalizeRecipe } from "../public/recipe.js";
 
 const R = 89_012_340;
 const START = R * ROUND_MS;
@@ -175,5 +176,33 @@ describe("roundToReveal", () => {
   it("goes by the clock when no round was stored (alarm set before T13)", () => {
     expect(roundToReveal(undefined, due)).toBe(R);
     expect(roundToReveal(undefined, due + 8_000)).toBe(R);
+  });
+});
+
+describe("normalizeRecipe", () => {
+  const part = (n: number, extra: object = {}) => ({ label: `Part ${n}`, count: 1, image: `images/${n}.webp?v=1f0c9a3e`, tool: false, ...extra });
+
+  it("is empty when the round has no recipe", () => {
+    for (const none of [undefined, null, "nope", 5, {}]) expect(normalizeRecipe(none)).toEqual([]);
+    expect(normalizeRecipe([])).toEqual([]);
+  });
+
+  it("keeps a recipe of one part", () => {
+    expect(normalizeRecipe([part(1, { count: 3, tool: true })])).toEqual([part(1, { count: 3, tool: true })]);
+  });
+
+  it("keeps all 7 parts in order and drops anything past the 7th", () => {
+    const seven = [1, 2, 3, 4, 5, 6, 7].map((n) => part(n));
+    expect(MAX_RECIPE_PARTS).toBe(7);
+    expect(normalizeRecipe(seven).map((p) => p.label)).toEqual(seven.map((p) => p.label));
+    expect(normalizeRecipe([...seven, part(8)])).toHaveLength(7);
+  });
+
+  it("skips damaged parts and repairs a bad count, image or tool flag", () => {
+    const result = normalizeRecipe([null, 4, { label: "" }, { label: " Bolts ", count: 0, image: "", tool: "yes" }, { label: "Nuts", count: 2.5 }]);
+    expect(result).toEqual([
+      { label: "Bolts", count: 1, image: null, tool: false },
+      { label: "Nuts", count: 1, image: null, tool: false },
+    ]);
   });
 });
