@@ -23,4 +23,10 @@ describe("text pages", () => {
     const footer = /<footer[\s\S]*<\/footer>/.exec(html)![0];
     for (const path of ["/how-to-play", "/questions", "/about", "/faq", "/privacy"]) expect(footer).toContain(`href="${path}"`);
   });
+
+  it.each(Object.entries(allPages))("%s has the tip link as a plain link in the footer, and no PayPal script", (_, html) => {
+    const footer = /<footer[\s\S]*<\/footer>/.exec(html)![0];
+    expect(footer).toMatch(/<a href="https:\/\/www\.paypal\.com\/ncp\/payment\/WZ79TNCZDBWEY" target="_blank" rel="noopener">Toss the dev a few roubles ☕<\/a>/);
+    expect(html).not.toMatch(/paypal(objects)?\.com\/sdk|paypalobjects|paypal-button|<script[^>]*paypal/i);
+  });
 });
