@@ -154,7 +154,8 @@ a.game-button:focus-visible {
   background: #1a2030;
   border-bottom: 1px solid rgba(255, 255, 255, 0.18);
   color: #fff;
-  font-size: clamp(2.25rem, 9vw, 6rem);
+  font-size: clamp(1.5rem, 8.5vw, 6rem);
+  overflow-wrap: anywhere;
   font-weight: 800;
   line-height: 1.1;
   text-align: center;
