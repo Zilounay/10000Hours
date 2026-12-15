@@ -19,7 +19,7 @@ public sealed class QuestionScheduleTests
     [Fact]
     public void A_cycle_holds_each_category_exactly_as_often_as_its_weight()
     {
-        Assert.Equal(34, Plan.Cycle.Count);
+        Assert.Equal(48, Plan.Cycle.Count);
         foreach (var (category, weight) in TestCatalog.PlanWeights)
         {
             Assert.Equal(weight, Plan.Cycle.Count(slot => slot == category));

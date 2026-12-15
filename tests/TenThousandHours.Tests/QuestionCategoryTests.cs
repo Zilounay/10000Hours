@@ -36,6 +36,7 @@ public sealed class QuestionCategoryTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         FillCatalog(_catalog);
+        _catalog.AddGameData();
         new QuestWorld().AddTo(_catalog);
         await _catalog.SaveAsync(TestContext.Current.CancellationToken);
         var generator = TestCatalog.CreateGenerator(_catalog);
@@ -115,7 +116,7 @@ public sealed class QuestionCategoryTests : IAsyncLifetime
     [Fact]
     public void The_mix_follows_the_weights()
     {
-        var cycles = _questions.Count / 34.0;
+        var cycles = _questions.Count / 48.0;
         foreach (var (category, weight) in TestCatalog.PlanWeights)
         {
             var expected = weight * cycles;
@@ -196,8 +197,9 @@ public sealed class QuestionCategoryTests : IAsyncLifetime
     [Fact]
     public void Only_items_of_one_type_are_compared()
     {
+        // craft-time compares the crafts of one station (plan 3.3), whose products are of mixed types.
         Assert.All(
-            _questions.Where(question => question.IsComparison),
+            _questions.Where(question => question.IsComparison && question.Category != "crafts"),
             question => Assert.Single(question.Answers.Select(answer => TypeOf(answer.Label)).Distinct()));
     }
 
@@ -309,7 +311,7 @@ public sealed class QuestionCategoryTests : IAsyncLifetime
                 .GroupBy(index => generator.Schedule.At(firstRound + index).Category)
                 .ToDictionary(group => group.Key, group => group.Count());
             Assert.Equal(expected.OrderBy(count => count.Key), stats.Categories.OrderBy(count => count.Key));
-            Assert.Contains(stats.Format(generator.Schedule), line => line.StartsWith("ammo ") && line.Contains("14.7%"));
+            Assert.Contains(stats.Format(generator.Schedule), line => line.StartsWith("ammo ") && line.Contains("10.4%"));
         }
         finally
         {
