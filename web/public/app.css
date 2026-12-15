@@ -188,8 +188,13 @@ a.game-button:focus-visible {
 }
 
 .players {
-  margin-right: 0.35rem;
   color: #8f9bb0;
+}
+
+.status .sep {
+  width: 1px;
+  height: 1em;
+  background: rgba(255, 255, 255, 0.25);
 }
 
 .dot {

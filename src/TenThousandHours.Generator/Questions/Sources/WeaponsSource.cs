@@ -1,6 +1,6 @@
 namespace TenThousandHours.Questions.Sources;
 
-/// <summary>Ergonomics, rate of fire and range of guns.</summary>
+/// <summary>Ergonomics and rate of fire of guns.</summary>
 internal sealed class WeaponsSource : IQuestionSource
 {
     // Below this the wiki means "semi-automatic" (30 or 40 for every such gun).
@@ -23,10 +23,6 @@ internal sealed class WeaponsSource : IQuestionSource
                     Unit = "rpm",
                     Min = SlowestAutomaticFire
                 }
-            ]),
-        StatQuestions.CreateGroup(
-            catalog,
-            "range",
-            [new StatRule("range", "effective range", ItemTypes.Guns) { Unit = "m", Min = 1 }])
+            ])
     ];
 }
