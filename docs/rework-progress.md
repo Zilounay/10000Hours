@@ -35,7 +35,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T31 · done, ads still off · sonnet + coordinator · side ads (Nitro), `/privacy`, `/game?ads=demo`; 119 web tests. Gil accepts the wiki licence risk. Left: Gil's Nitro account, then the site ID, `_redirects` for ads.txt and a live check
 
 Monetization part 2 (Nitro declined, AdSense now; coordinator may merge + deploy, see the plan):
-- T32 · todo · sonnet · AdSense mode in ads.js, one right rail, no refresh
+- T32 · done · sonnet · AdSense mode, right rail only, no refresh; 126 web tests; ads off until ADSENSE_SLOT is set
 - T33 · todo · haiku · ads.txt + verification meta
 - T34 · todo · sonnet · how to play, about, FAQ pages
 - T35 · todo · sonnet (high) · past questions archive
