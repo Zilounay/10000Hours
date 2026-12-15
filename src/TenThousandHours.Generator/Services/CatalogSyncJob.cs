@@ -12,6 +12,7 @@ public sealed class CatalogSyncJob(
     TarkovGameDataSyncClient gameDataSyncClient,
     PopularitySync popularitySync,
     ItemImageSync imageSync,
+    ExtraImageSync extraImageSync,
     IDbContextFactory<CatalogDbContext> dbContextFactory,
     ILogger<CatalogSyncJob> logger)
 {
@@ -21,7 +22,7 @@ public sealed class CatalogSyncJob(
         await SyncQuestsAsync(cancellationToken);
         await SyncGameDataAsync(cancellationToken);
         await SyncPopularityAsync(cancellationToken);
-        await imageSync.SyncAsync(cancellationToken);
+        await SyncAllImagesAsync(cancellationToken);
     }
 
     public async Task SyncAsync(CancellationToken cancellationToken)
@@ -40,14 +41,23 @@ public sealed class CatalogSyncJob(
         await SyncQuestsAsync(cancellationToken);
         await SyncGameDataAsync(cancellationToken);
         await SyncPopularityAsync(cancellationToken);
-        await imageSync.SyncAsync(cancellationToken);
+        await SyncAllImagesAsync(cancellationToken);
         HttpRequestCounter.Log(logger);
+    }
+
+    /// <summary>The tiles first, then the clean pictures. A failure of the clean pictures never stops the sync.</summary>
+    private async Task SyncAllImagesAsync(CancellationToken cancellationToken)
+    {
+        await imageSync.SyncAsync(cancellationToken);
+        await TryAsync(
+            async token => await extraImageSync.SyncAsync(token),
+            "The clean item pictures could not be synchronized; the stored ones stay as they are.", logger, cancellationToken);
     }
 
     /// <summary>Re-evaluates the item images only (tiles, icons, renders), without reading the wiki change feed.</summary>
     public async Task SyncImagesAsync(CancellationToken cancellationToken)
     {
-        await imageSync.SyncAsync(cancellationToken);
+        await SyncAllImagesAsync(cancellationToken);
         HttpRequestCounter.Log(logger);
     }
 
