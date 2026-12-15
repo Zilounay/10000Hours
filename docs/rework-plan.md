@@ -790,3 +790,11 @@ The coordinator fixes high-severity findings (as small tickets on a Sonnet agent
 **Also still open from before:** Gil corrects the item tiers (`popularity-overrides.json`) and does the two-device and phone lock checks of T10.
 
 **Done when:** one real ad shows at 1920 px on the live game page (or Google has not approved the site yet, and that is recorded), and each open issue is done or declined by Gil.
+
+## IDEA: "Guess the mods" game (not scheduled)
+
+Another section of the Tarkov game, raised by Gil on 2026-12-16. Two variants to weigh:
+1. Show a screenshot of a gun and guess which mods are on it.
+2. Show the gun's stats with the interactive modding screen visible, but only part names, no stats; the player has to work out the build.
+
+Open points: where the screenshots/builds come from (default presets from the feed, ItemImageSync preset-tile), how to score a partial match, how it fits next to the 20-second shared rounds.

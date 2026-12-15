@@ -63,7 +63,7 @@ Items are grouped by the wiki's `type` stat, never by name, and only items of on
 | `parts` | Ergonomics and recoil of foregrips, pistol grips, stocks and chassis, muzzle devices (flash hiders and muzzle brakes, suppressors, muzzle adapters). Parts with a recoil of 0 are left out of the recoil questions |
 | `parts-other` | Ergonomics and recoil of the other parts, heat, magazine capacity and load speed, refresh rate, zeroing. Off |
 | `armor` | Armor class (for vests and armored rigs: of the default plates), durability, ricochet chance of helmets |
-| `weapons` | Ergonomics, rate of fire (automatic guns only), effective range |
+| `weapons` | Ergonomics, rate of fire (automatic guns only) |
 | `caliber` | Caliber of weapons and magazines (see "Caliber questions") |
 | `slots` | Slots inside backpacks, chest rigs, armored chest rigs, cases and secure containers (see "Slot questions") |
 | `supplies` | Meds, food and grenades, in six groups (see "Supplies questions") |
