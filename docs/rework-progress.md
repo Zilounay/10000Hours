@@ -78,8 +78,12 @@ Questions batch (hideout, crafts, barters, trader levels, Name this item, weight
 - T55 · done · haiku · docs/catalog-data.md: five rows, sections for each new category, weights and schedule, gamedata and name-candidates; 5 statements listed as unchecked in the agent report (clean picture size, file extension, pool sizes)
 - T57 · done · sonnet · /weights page ("Questions Weights" footer link on every page), a test ties the table to appsettings.json; 203 web tests; real 1920 and 360 px checks not possible (1434 px window, 360 px iframe)
 - T56 · done · opus · build + 606 generator + 203 web tests green; 24 h stats match the table; every invalid craft absent from the 214 real crafts; old categories byte-identical per slot; workflow fits. Findings fixed as T58-T62 below; not fixed (LOW): Icebreaker model kit and AK-74M parts name hints, no Intelligence Center group, craft times read "2 h 36 min 40 s". [Gil] strike look-alikes that cannot be told apart from the picture via excludedItems (list in the T56 report, repeated at the end)
-- T58 · todo · sonnet · HIGH web: every answer reserves the same detail space (the right answer was visible during the question)
-- T59 · todo · sonnet · HIGH item-names: no misspelling mode for items whose picture prints the name (about 15)
-- T60 · todo · sonnet · MEDIUM barter-costs: no free 50/50
-- T61 · todo · sonnet · MEDIUM craft-into: product never inside its own recipe
-- T62 · todo · sonnet · MEDIUM hideout: kinds weighted 4:1:1
+- T58 · done · sonnet · HIGH web: every answer reserves the same detail space (the right answer was visible during the question)
+- T59 · done · sonnet · HIGH item-names: no misspelling mode for items whose picture prints the name (about 15)
+- T60 · done · sonnet · MEDIUM barter-costs: no free 50/50
+- T61 · done · sonnet · MEDIUM craft-into: product never inside its own recipe
+- T62 · done · sonnet · MEDIUM hideout: kinds weighted 4:1:1
+
+Release of the questions batch (2026-12-15): main pushed, "Web" deploy green (game banner, /weights, footers, recipe rendering and the detail-space fix live); then the Rounds workflow was started once by hand (green, 2m38s: gamedata 68 levels / 214 crafts / 888 barters / 42 trader levels, 894 clean pictures 86.6 MB, new hours from 2026-12-15 22:00 UTC to 2026-12-16 18:00 UTC published). Checked live: hour 2026121610 has 9 recipe rounds, 4 invalid-craft rounds with "This is not a valid craft" last, 15 Name-this-item rounds, a clean picture served with HTTP 200. Hours published before this keep the old mix; the new mix shows in full from the hours published now, nothing was replaced by hand (Gil's allowance was not needed).
+Tests at release: 636 generator, 208 web. T52 removed (no boss questions).
+[Gil] left: (1) strike look-alikes that cannot be told apart from the picture via `excludedItems` in item-names.json: AKM/AKMN, AKMSN/AKMS, AKS-74U/UN, AK-74N/AK-74, AK-104/102/105, AK-103/101, MP7A1/A2, NL545 GP/DI, Mk 16/Mk 17, Mk 43 Mod 1/M60E6, Glock 17/18C, HighCom ACHHC/ULACH, Gruppa 99 T30/T20, EOTech XPS3-0/EXPS3-0/XPS3-2, Flat screwdriver/(Long), the Kerman/Prapor hash-code flash drives; silly misspellings Powerbbank, Magnnet, Disposablle, Ase Utra/Urta; Cyrillic-printed Pevko and Master files; (2) phone check at a real 360 px (the banner, the recipe tiles, /weights); (3) the open LOW points: name hints "Icebreaker model kit", "AK-74M parts", no Intelligence Center craft group, craft times such as "2 h 36 min 40 s".
