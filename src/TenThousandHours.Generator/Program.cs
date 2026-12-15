@@ -10,7 +10,7 @@ using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-const string usage = "Usage: dotnet run -- <import|sync|prices|quests|popularity|images|sample [count] [--category <key>]|stats <dir>|export --out <dir> [--from <utc hour>] [--until <utc hour>] [--manifest <path or url>]|question <id> [--origin <url>]>";
+const string usage = "Usage: dotnet run -- <import|sync|prices|quests|gamedata|popularity|images|sample [count] [--category <key>]|stats <dir>|export --out <dir> [--from <utc hour>] [--until <utc hour>] [--manifest <path or url>]|question <id> [--origin <url>]>";
 
 if (args.Length == 0 || !IsKnownCommand(args[0]))
 {
@@ -68,6 +68,7 @@ builder.Services.AddSingleton<WikiChangeMonitor>();
 builder.Services.AddSingleton<WikiCatalogApiClient>();
 builder.Services.AddSingleton<TarkovTraderPriceSyncClient>();
 builder.Services.AddSingleton<TarkovQuestSyncClient>();
+builder.Services.AddSingleton<TarkovGameDataSyncClient>();
 builder.Services.AddSingleton<WikiCatalogImporter>();
 builder.Services.AddSingleton(_ => PopularityOverrides.Load(
     Path.Combine(builder.Environment.ContentRootPath, PopularityOverrides.FileName)));
@@ -115,6 +116,9 @@ try
         case "quests":
             await job.SyncQuestsOnlyAsync(CancellationToken.None);
             break;
+        case "gamedata":
+            await job.SyncGameDataOnlyAsync(CancellationToken.None);
+            break;
         case "popularity":
             await job.SyncPopularityOnlyAsync(CancellationToken.None);
             break;
@@ -132,7 +136,7 @@ catch (Exception exception)
 }
 
 static bool IsKnownCommand(string value) =>
-    value is "import" or "sync" or "prices" or "quests" or "popularity" or "images" or "sample" or "stats" or "export" or "question";
+    value is "import" or "sync" or "prices" or "quests" or "gamedata" or "popularity" or "images" or "sample" or "stats" or "export" or "question";
 
 static async Task RunExportAsync(IServiceProvider services, IConfiguration configuration, string contentRoot)
 {

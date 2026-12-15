@@ -176,3 +176,42 @@ public sealed class FeedQuest
 
     public DateTimeOffset UpdatedAtUtc { get; set; }
 }
+
+/// <summary>The kinds of <see cref="FeedRecord"/>.</summary>
+public static class FeedRecordKinds
+{
+    public const string HideoutLevel = "hideout-level";
+    public const string Craft = "craft";
+    public const string Barter = "barter";
+    public const string TraderLevel = "trader-level";
+}
+
+/// <summary>
+/// One record of the Tarkov.dev game data feeds (hideout, crafts, barters, traders): a normalized JSON document with
+/// catalog page IDs, matched when it was synced. Every kind is replaced as a whole, and an unavailable or empty feed
+/// keeps the stored rows. See <c>GameDataRecords</c> for the shapes.
+/// </summary>
+public sealed class FeedRecord
+{
+    /// <summary>One of <see cref="FeedRecordKinds"/>.</summary>
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>Unique within the kind: the feed's own ID of the craft or barter, "{station ID}-{level}" and so on.</summary>
+    public string Key { get; set; } = string.Empty;
+
+    public string Json { get; set; } = "{}";
+
+    public DateTimeOffset SyncedAtUtc { get; set; }
+}
+
+/// <summary>
+/// A picture that is not an item's tile, for example the clean (text-free) picture of an item. The key says what it
+/// is: <c>clean:{pageId}</c>. Filled by the image sync.
+/// </summary>
+public sealed class ExtraImage
+{
+    public string Key { get; set; } = string.Empty;
+    public string? SourceUrl { get; set; }
+    public string? StorageKey { get; set; }
+    public DateTimeOffset? UpdatedAtUtc { get; set; }
+}

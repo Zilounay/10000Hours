@@ -11,6 +11,8 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
     public DbSet<ItemStat> ItemStats => Set<ItemStat>();
     public DbSet<QuestRecord> QuestRecords => Set<QuestRecord>();
     public DbSet<FeedQuest> FeedQuests => Set<FeedQuest>();
+    public DbSet<FeedRecord> FeedRecords => Set<FeedRecord>();
+    public DbSet<ExtraImage> ExtraImages => Set<ExtraImage>();
     public DbSet<WikiSyncState> WikiSyncStates => Set<WikiSyncState>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -106,6 +108,21 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
             entity.Property(quest => quest.FactionName).HasMaxLength(20);
             entity.Property(quest => quest.GameMode).HasMaxLength(40);
             entity.Property(quest => quest.MapName).HasMaxLength(100);
+        });
+
+        modelBuilder.Entity<FeedRecord>(entity =>
+        {
+            entity.HasKey(record => new { record.Kind, record.Key });
+            entity.Property(record => record.Kind).HasMaxLength(40);
+            entity.Property(record => record.Key).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<ExtraImage>(entity =>
+        {
+            entity.HasKey(image => image.Key);
+            entity.Property(image => image.Key).HasMaxLength(100);
+            entity.Property(image => image.SourceUrl).HasMaxLength(2000);
+            entity.Property(image => image.StorageKey).HasMaxLength(500);
         });
 
         modelBuilder.Entity<WikiSyncState>(entity =>

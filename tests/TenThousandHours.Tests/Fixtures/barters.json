@@ -1,0 +1,243 @@
+{
+ "data": [
+  {
+   "id": "6b206b3dbdbc9363de0f4f918",
+   "trader": "6617beeaa9cfa777ca915b7c",
+   "taskUnlock": null,
+   "requiredItems": [
+    {
+     "item": "5d235b4d86f7742e017bc88a",
+     "count": 155.1,
+     "attributes": {}
+    }
+   ],
+   "restockAmount": 55000,
+   "buyLimit": 1,
+   "minTraderLevel": 4,
+   "offeredItem": {
+    "item": "57347ca924597744596b4e71",
+    "count": 1,
+    "attributes": {}
+   }
+  },
+  {
+   "id": "6b206b3bbdbc9363de0f4e3a8",
+   "trader": "6617beeaa9cfa777ca915b7c",
+   "taskUnlock": null,
+   "requiredItems": [
+    {
+     "item": "5d235b4d86f7742e017bc88a",
+     "count": 18.75,
+     "attributes": {}
+    }
+   ],
+   "restockAmount": 55000,
+   "buyLimit": 1,
+   "minTraderLevel": 2,
+   "offeredItem": {
+    "item": "5d1b371186f774253763a656",
+    "count": 1,
+    "attributes": {}
+   }
+  },
+  {
+   "id": "6b206b59bdbc9363de0f5d888",
+   "trader": "54cb57776803fa99248b456e",
+   "taskUnlock": null,
+   "requiredItems": [
+    {
+     "item": "customdogtags12345678910",
+     "count": 20,
+     "attributes": {
+      "minLevel": 39
+     }
+    },
+    {
+     "item": "59f32c3b86f77472a31742f0",
+     "count": 140,
+     "attributes": {
+      "minLevel": 10
+     }
+    }
+   ],
+   "restockAmount": 90000,
+   "buyLimit": 1,
+   "minTraderLevel": 3,
+   "offeredItem": {
+    "item": "5c0530ee86f774697952d952",
+    "count": 1,
+    "attributes": {}
+   }
+  },
+  {
+   "id": "6b206b19bdbc9363de0f3c535",
+   "trader": "5935c25fb3acc3127c3d8cd9",
+   "taskUnlock": null,
+   "requiredItems": [
+    {
+     "item": "5c052f6886f7746b1e3db148",
+     "count": 1,
+     "attributes": {}
+    },
+    {
+     "item": "5d03784a86f774203e7e0c4d",
+     "count": 1,
+     "attributes": {}
+    }
+   ],
+   "restockAmount": 60000,
+   "buyLimit": 2,
+   "minTraderLevel": 4,
+   "offeredItem": {
+    "item": "70726573657400000000001d",
+    "count": 1,
+    "attributes": {}
+   }
+  },
+  {
+   "id": "6b206b37bdbc9363de0f4bc25",
+   "trader": "5ac3b934156ae10c4430e83c",
+   "taskUnlock": null,
+   "requiredItems": [
+    {
+     "item": "6acc4c757587fb38c508c5fa",
+     "count": 1,
+     "attributes": {}
+    }
+   ],
+   "restockAmount": 60000,
+   "buyLimit": 1,
+   "minTraderLevel": 1,
+   "offeredItem": {
+    "item": "707265736574000000000086",
+    "count": 1,
+    "attributes": {}
+   }
+  },
+  {
+   "id": "6b206affbdbc9363de0f309d8",
+   "trader": "5a7c2eca46aef81a7ca2145d",
+   "taskUnlock": "639670029113f06a7c3b2377",
+   "requiredItems": [
+    {
+     "item": "5d03784a86f774203e7e0c4d",
+     "count": 5,
+     "attributes": {}
+    },
+    {
+     "item": "5d0375ff86f774186372f685",
+     "count": 10,
+     "attributes": {}
+    },
+    {
+     "item": "5c052fb986f7746b2101e909",
+     "count": 5,
+     "attributes": {}
+    },
+    {
+     "item": "5c052f6886f7746b1e3db148",
+     "count": 8,
+     "attributes": {}
+    }
+   ],
+   "restockAmount": 60000,
+   "buyLimit": 1,
+   "minTraderLevel": 4,
+   "offeredItem": {
+    "item": "6389c7f115805221fb410466",
+    "count": 1,
+    "attributes": {}
+   }
+  },
+  {
+   "id": "6b206b2abdbc9363de0f43fc8",
+   "trader": "54cb50c76803fa8b248b4571",
+   "taskUnlock": null,
+   "requiredItems": [
+    {
+     "item": "59fafb5d86f774067a6f2084",
+     "count": 2,
+     "attributes": {}
+    },
+    {
+     "item": "5b43575a86f77424f443fe62",
+     "count": 2,
+     "attributes": {}
+    }
+   ],
+   "restockAmount": 60000,
+   "buyLimit": 1,
+   "minTraderLevel": 2,
+   "offeredItem": {
+    "item": "5d1b36a186f7742523398433",
+    "count": 1,
+    "attributes": {}
+   }
+  },
+  {
+   "id": "6b206b2fbdbc9363de0f46bb5",
+   "trader": "54cb50c76803fa8b248b4571",
+   "taskUnlock": null,
+   "requiredItems": [
+    {
+     "item": "62a0a124de7ac81993580542",
+     "count": 2,
+     "attributes": {}
+    },
+    {
+     "item": "5d1b313086f77425227d1678",
+     "count": 1,
+     "attributes": {}
+    }
+   ],
+   "restockAmount": 60000,
+   "buyLimit": 3,
+   "minTraderLevel": 4,
+   "offeredItem": {
+    "item": "545cdb794bdc2d3a198b456a",
+    "count": 1,
+    "attributes": {}
+   }
+  },
+  {
+   "id": "6b206af9bdbc9363de0f2dcc8",
+   "trader": "5a7c2eca46aef81a7ca2145d",
+   "taskUnlock": null,
+   "requiredItems": [
+    {
+     "item": "5d1b309586f77425227d1676",
+     "count": 2,
+     "attributes": {}
+    }
+   ],
+   "restockAmount": 65000,
+   "buyLimit": 10,
+   "minTraderLevel": 2,
+   "offeredItem": {
+    "item": "5d1b304286f774253763a528",
+    "count": 1,
+    "attributes": {}
+   }
+  },
+  {
+   "id": "6b206b5abdbc9363de0f5dc78",
+   "trader": "54cb57776803fa99248b456e",
+   "taskUnlock": null,
+   "requiredItems": [
+    {
+     "item": "5d4041f086f7743cac3f22a7",
+     "count": 2,
+     "attributes": {}
+    }
+   ],
+   "restockAmount": 90000,
+   "buyLimit": 2,
+   "minTraderLevel": 1,
+   "offeredItem": {
+    "item": "57347c93245977448d35f6e3",
+    "count": 1,
+    "attributes": {}
+   }
+  }
+ ]
+}

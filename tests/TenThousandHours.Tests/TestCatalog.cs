@@ -22,6 +22,7 @@ internal sealed class TestCatalog : IDbContextFactory<CatalogDbContext>, IAsyncD
     private readonly List<ItemStat> _stats = [];
     private readonly List<FeedQuest> _feedQuests = [];
     private readonly List<QuestRecord> _wikiQuests = [];
+    private readonly List<FeedRecord> _feedRecords = [];
     private long _nextPageId = 1;
 
     public static QuizQuestionGenerator CreateGenerator(
@@ -109,6 +110,27 @@ internal sealed class TestCatalog : IDbContextFactory<CatalogDbContext>, IAsyncD
     /// <summary>A quest of the game's feed (T23), as the quest sync stores it.</summary>
     public void AddFeedQuest(FeedQuest quest) => _feedQuests.Add(quest);
 
+    /// <summary>A hideout level as the game data sync stores it (T42).</summary>
+    public void AddHideoutLevel(QuizHideoutLevel level) => AddFeedRecord(FeedRecordKinds.HideoutLevel, level.Key, level);
+
+    /// <summary>A craft as the game data sync stores it (T42).</summary>
+    public void AddCraft(QuizCraft craft) => AddFeedRecord(FeedRecordKinds.Craft, craft.Key, craft);
+
+    /// <summary>A barter as the game data sync stores it (T42).</summary>
+    public void AddBarter(QuizBarter barter) => AddFeedRecord(FeedRecordKinds.Barter, barter.Key, barter);
+
+    /// <summary>A trader loyalty level as the game data sync stores it (T42).</summary>
+    public void AddTraderLevel(QuizTraderLevel level) => AddFeedRecord(FeedRecordKinds.TraderLevel, level.Key, level);
+
+    private void AddFeedRecord<T>(string kind, string key, T record) =>
+        _feedRecords.Add(new FeedRecord
+        {
+            Kind = kind,
+            Key = key,
+            Json = GameDataJson.Serialize(record),
+            SyncedAtUtc = DateTimeOffset.UnixEpoch
+        });
+
     /// <summary>A quest page of the wiki. Questions never use it.</summary>
     public void AddWikiQuest(string name)
     {
@@ -132,6 +154,7 @@ internal sealed class TestCatalog : IDbContextFactory<CatalogDbContext>, IAsyncD
         db.CatalogItems.AddRange(_items);
         db.ItemStats.AddRange(_stats);
         db.FeedQuests.AddRange(_feedQuests);
+        db.FeedRecords.AddRange(_feedRecords);
         db.QuestRecords.AddRange(_wikiQuests);
         await db.SaveChangesAsync(cancellationToken);
     }
