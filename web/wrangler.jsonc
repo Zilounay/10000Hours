@@ -4,12 +4,12 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
 
-  // Static app shell. Only /ws/*, /report and /questions run the Worker first; every other request is
+  // Static app shell. Only /ws/*, /report, /questions and /sitemap.xml run the Worker first; every other request is
   // served from ./public without invoking the Worker (falls back to it on a miss).
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/ws/*", "/report", "/questions", "/questions/*"]
+    "run_worker_first": ["/ws/*", "/report", "/questions", "/questions/*", "/sitemap.xml"]
   },
 
   "durable_objects": {

@@ -1,5 +1,6 @@
 import { handleArchive, isArchivePath } from "./archive";
 import { handleReport } from "./report";
+import { handleSitemap } from "./sitemap";
 
 export { GameRoom } from "./game-room";
 export { ReportLimiter } from "./report-limiter";
@@ -23,6 +24,7 @@ export default {
     if (url.pathname === "/report") {
       return handleReport(request, env, (origin) => isAllowedOrigin(origin, url));
     }
+    if (url.pathname === "/sitemap.xml") return handleSitemap(request);
     if (isArchivePath(url.pathname)) return handleArchive(request, env, ctx);
     const match = WS_PATH.exec(url.pathname);
     if (match === null) return env.ASSETS.fetch(request);

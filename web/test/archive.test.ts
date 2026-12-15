@@ -196,6 +196,20 @@ describe("an ended hour", () => {
     expect(new Set(pages.map((p) => /name="description" content="([^"]*)"/.exec(p.body)![1])).size).toBe(3);
   });
 
+  it("gives the list and each hour a canonical link, and the error pages none", async () => {
+    // 2026123006 and 2026123005 are not used by the other tests, so caches.default does not answer for them.
+    const hour = await get("/questions/2026123006", found(hourAt(30)));
+    expect(hour.body).toContain('<link rel="canonical" href="https://10000hours.meme/questions/2026123006">');
+    const list = await get("/questions");
+    expect(list.body).toContain('<link rel="canonical" href="https://10000hours.meme/questions">');
+    const missing = await get("/questions/2026123106");
+    expect(missing.status).toBe(404);
+    expect(missing.body).not.toContain("rel=\"canonical\"");
+    const broken = await get("/questions/2026123005", upstream(() => new Response("oops", { status: 500 })));
+    expect(broken.status).toBe(503);
+    expect(broken.body).not.toContain("rel=\"canonical\"");
+  });
+
   it("links the next hour only once it is over", async () => {
     const at = hourAt(17);
     expect((await get("/questions/2026121706", found(at), at + HOUR)).body).not.toContain("/questions/2026121707");
