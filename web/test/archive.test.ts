@@ -59,8 +59,8 @@ const hourAt = (day: number, hour = 6) => Date.UTC(2026, 11, day, hour);
 
 describe("hour keys", () => {
   it("accepts real hours only", () => {
-    expect(parseHourKey("2026121406")).toBe(Date.UTC(2026, 11, 14, 6));
-    for (const key of ["2026023099", "2026022900", "2026121424", "2026130100", "2026120000", "0026121406", "202612140", "20261214060", "9999123199"]) {
+    expect(parseHourKey("2026121506")).toBe(Date.UTC(2026, 11, 15, 6));
+    for (const key of ["2026023099", "2026022900", "2026121524", "2026130100", "2026120000", "0026121406", "202612150", "20261215060", "9999123199"]) {
       expect(parseHourKey(key)).toBeNull();
     }
   });
@@ -96,13 +96,13 @@ describe("spoilers", () => {
 
   it.each([
     "/questions/2026023099",
-    "/questions/2026121424",
-    "/questions/%32026121406",
-    "/questions/2026121406%2F",
-    "/questions/2026121406.json",
-    "/questions/2026121406/1",
-    "/questions//2026121406",
-    "/questions/2026121406//",
+    "/questions/2026121524",
+    "/questions/%32026121506",
+    "/questions/2026121506%2F",
+    "/questions/2026121506.json",
+    "/questions/2026121506/1",
+    "/questions//2026121506",
+    "/questions/2026121506//",
     "/questions//",
     "/questions/latest",
     "/questions/-026121406",
@@ -138,20 +138,20 @@ describe("spoilers", () => {
   });
 
   it("links nothing before the first published hour", () => {
-    expect(endedHours(ARCHIVE_START_MS + 2 * HOUR + 5).map(hourKey)).toEqual(["2026121401", "2026121400"]);
+    expect(endedHours(ARCHIVE_START_MS + 2 * HOUR + 5).map(hourKey)).toEqual(["2026121410", "2026121409"]);
     expect(endedHours(ARCHIVE_START_MS)).toEqual([]);
   });
 });
 
 describe("an ended hour", () => {
   it("renders the questions, the marked answer and the pictures, with one read", async () => {
-    const at = hourAt(14);
+    const at = hourAt(15);
     const up = found(at);
-    const res = await get("/questions/2026121406", up);
+    const res = await get("/questions/2026121506", up);
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
     expect(res.headers.get("Cache-Control")).toBe("public, max-age=3600, s-maxage=86400");
-    expect(up.calls).toEqual(["https://data.10000hours.meme/rounds/escape-from-tarkov/2026121406.json"]);
+    expect(up.calls).toEqual(["https://data.10000hours.meme/rounds/escape-from-tarkov/2026121506.json"]);
     for (const text of ["What is the penetration of this ammo?", "M855A1", "Ammo damage and penetration", "06:00:00 UTC", "06:00:20 UTC", "Weight: 3.1 kg", "What is the damage of BT?", "No question this round"]) {
       expect(res.body).toContain(text);
     }
@@ -222,8 +222,8 @@ describe("an ended hour", () => {
   it("redirects a trailing slash", async () => {
     const list = await get("/questions/");
     expect([list.status, list.headers.get("Location")]).toEqual([301, "/questions"]);
-    const hour = await get("/questions/2026121406/");
-    expect([hour.status, hour.headers.get("Location")]).toEqual([301, "/questions/2026121406"]);
+    const hour = await get("/questions/2026121506/");
+    expect([hour.status, hour.headers.get("Location")]).toEqual([301, "/questions/2026121506"]);
   });
 });
 

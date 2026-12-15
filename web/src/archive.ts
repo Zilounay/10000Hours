@@ -7,8 +7,8 @@ import { hourPath } from "./report";
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 const ROUNDS_PER_HOUR = HOUR_MS / ROUND_MS;
-/** The first hour that was ever published: nothing older is linked. */
-export const ARCHIVE_START_MS = Date.UTC(2026, 11, 14);
+/** The first hour with today's wording rules (2026-12-14 09:00 UTC): older hours are not shown. */
+export const ARCHIVE_START_MS = Date.UTC(2026, 11, 14, 9);
 export const INDEX_DAYS = 7;
 
 // An ended hour never changes. Failures are never cached, so a passing R2 problem does not stick to a page.
@@ -69,7 +69,7 @@ async function route(url: URL, env: Env, ctx: ExecutionContext, doFetch: Fetch, 
   if (key !== undefined) {
     start = parseHourKey(key);
     // Checked before the cache and the data: nothing about a running or future hour is ever read or shown.
-    if (start === null || !hasEnded(start, nowMs)) return notFound("There are no questions for that hour. An hour appears here once it is over.");
+    if (start === null || start < ARCHIVE_START_MS || !hasEnded(start, nowMs)) return notFound("There are no questions for that hour. An hour appears here once it is over.");
   }
   if (slash) {
     return new Response(null, { status: 301, headers: { Location: start === null ? "/questions" : `/questions/${key}` } });
