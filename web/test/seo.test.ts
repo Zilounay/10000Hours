@@ -57,7 +57,7 @@ describe("pages", () => {
 
 describe("robots.txt", () => {
   it("allows every page and points at the sitemap", () => {
-    expect(robots).toContain("User-agent: *\nAllow: /");
+    expect(robots).toMatch(/User-agent: \*\r?\nAllow: \//);
     expect(robots).toContain(`Sitemap: ${SITE}/sitemap.xml`);
   });
 });

@@ -39,7 +39,7 @@ Monetization part 2 (Nitro declined, AdSense now; coordinator may merge + deploy
 - T33 · done · haiku · static ads.txt and the verification meta tag; live /ads.txt and pages checked
 - T34 · done · sonnet · /how-to-play, /about, /faq; 135 web tests; checked live
 - T35 · done · sonnet (high) · /questions, ended hours only, from 2026-12-14 09:00 UTC (older ones break the wording rules); 168 web tests
-- T36 · todo · haiku · robots, sitemap, meta, OpenGraph
+- T36 · done · haiku · robots.txt, /sitemap.xml from the Worker, descriptions, canonical and OpenGraph tags; 184 web tests; the preview image is only the 32 px favicon
 - T37 · todo · haiku · privacy page + analytics check
 - T38 · todo · haiku · tip link
 - T39 · todo · opus · read-only review
