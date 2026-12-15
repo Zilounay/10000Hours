@@ -37,7 +37,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 Monetization part 2 (Nitro declined, AdSense now; coordinator may merge + deploy, see the plan):
 - T32 · done · sonnet · AdSense mode, right rail only, no refresh; 126 web tests; ads off until ADSENSE_SLOT is set
 - T33 · done · haiku · static ads.txt and the verification meta tag; live /ads.txt and pages checked
-- T34 · todo · sonnet · how to play, about, FAQ pages
+- T34 · done · sonnet · /how-to-play, /about, /faq; 135 web tests; checked live
 - T35 · todo · sonnet (high) · past questions archive
 - T36 · todo · haiku · robots, sitemap, meta, OpenGraph
 - T37 · todo · haiku · privacy page + analytics check
