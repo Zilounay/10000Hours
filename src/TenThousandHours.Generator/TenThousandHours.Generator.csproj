@@ -9,6 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- "Name this item" (T53): read next to the program, so it works from any folder and in the tests. -->
+    <None Update="item-names.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="TenThousandHours.Tests" />
   </ItemGroup>
 

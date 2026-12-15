@@ -1,6 +1,7 @@
 using TenThousandHours.Configuration;
 using TenThousandHours.Data;
 using TenThousandHours.Questions;
+using TenThousandHours.Questions.Sources;
 using TenThousandHours.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -10,12 +11,24 @@ using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-const string usage = "Usage: dotnet run -- <import|sync|prices|quests|gamedata|popularity|images|sample [count] [--category <key>]|stats <dir>|export --out <dir> [--from <utc hour>] [--until <utc hour>] [--manifest <path or url>]|question <id> [--origin <url>]>";
+const string usage = "Usage: dotnet run -- <import|sync|prices|quests|gamedata|popularity|images|sample [count] [--category <key>]|stats <dir>|export --out <dir> [--from <utc hour>] [--until <utc hour>] [--manifest <path or url>]|question <id> [--origin <url>]|name-candidates>";
 
 if (args.Length == 0 || !IsKnownCommand(args[0]))
 {
     Console.Error.WriteLine(usage);
     return 2;
+}
+
+// "Name this item" (T53): a malformed item-names.json stops every command.
+ItemNameList itemNames;
+try
+{
+    itemNames = ItemNameList.Load(Path.Combine(AppContext.BaseDirectory, ItemNameList.FileName));
+}
+catch (Exception exception) when (exception is InvalidDataException or IOException)
+{
+    Console.Error.WriteLine($"Could not read {ItemNameList.FileName}: {exception.Message}");
+    return 1;
 }
 
 var command = args[0];
@@ -81,6 +94,12 @@ builder.Services.AddSingleton<RoundExporter>();
 
 using var host = builder.Build();
 var logger = host.Services.GetRequiredService<ILogger<CatalogSyncJob>>();
+var itemNameLogger = host.Services.GetRequiredService<ILogger<ItemNameSource>>();
+var itemNameSettings = new ItemNameSettings(
+    itemNames,
+    host.Services.GetRequiredService<ImageStore>().Directory,
+    warning => itemNameLogger.LogWarning("{Warning}", warning));
+ItemNameSource.Configure(itemNameSettings);
 
 try
 {
@@ -126,6 +145,10 @@ try
         case "images":
             await job.SyncImagesAsync(CancellationToken.None);
             break;
+        case "name-candidates":
+            await PrintNameCandidatesAsync(
+                host.Services.GetRequiredService<IDbContextFactory<CatalogDbContext>>(), itemNameSettings);
+            break;
     }
 
     return 0;
@@ -137,7 +160,44 @@ catch (Exception exception)
 }
 
 static bool IsKnownCommand(string value) =>
-    value is "import" or "sync" or "prices" or "quests" or "gamedata" or "popularity" or "images" or "sample" or "stats" or "export" or "question";
+    value is "import" or "sync" or "prices" or "quests" or "gamedata" or "popularity" or "images" or "sample" or "stats" or "export" or "question"
+        or "name-candidates";
+
+// For Gil's review: every "Name this item" subject with its four answers, then what is left out and why.
+static async Task PrintNameCandidatesAsync(IDbContextFactory<CatalogDbContext> dbContextFactory, ItemNameSettings settings)
+{
+    var catalog = await QuestionCatalog.LoadAsync(dbContextFactory);
+    var candidates = ItemNameSource.Candidates(catalog, settings);
+    foreach (var subject in candidates.Subjects
+                 .OrderByDescending(subject => subject.IsCurated)
+                 .ThenBy(subject => subject.Mode)
+                 .ThenBy(subject => subject.Label, StringComparer.OrdinalIgnoreCase))
+    {
+        Console.WriteLine(
+            $"{(subject.IsCurated ? "curated" : "auto"),-7} | {subject.ModeText,-11} | {subject.Item.Name} [{subject.Item.Tier}] | "
+            + $"right: {subject.Label} | wrong: {string.Join(" / ", subject.WrongLabels)}");
+    }
+
+    foreach (var line in candidates.Skipped)
+    {
+        Console.WriteLine($"skipped: {line}");
+    }
+
+    foreach (var line in candidates.Warnings)
+    {
+        Console.WriteLine($"warning: {line}");
+    }
+
+    var subjects = candidates.Subjects;
+    Console.WriteLine(
+        $"Pool: {subjects.Count} subjects ({subjects.Count(subject => subject.IsCurated)} curated, "
+        + $"{subjects.Count(subject => !subject.IsCurated)} automatic; "
+        + $"{subjects.Count(subject => subject.Mode == ItemNameMode.LookAlike)} look-alike, "
+        + $"{subjects.Count(subject => subject.Mode == ItemNameMode.Mixed)} mixed, "
+        + $"{subjects.Count(subject => subject.Mode == ItemNameMode.Misspelling)} misspelling; "
+        + $"{subjects.Count(subject => subject.Item.Tier == PopularityTier.Obscure)} obscure). "
+        + $"{candidates.Skipped.Count} skipped, {candidates.Warnings.Count} warning(s).");
+}
 
 static async Task RunExportAsync(IServiceProvider services, IConfiguration configuration, string contentRoot)
 {

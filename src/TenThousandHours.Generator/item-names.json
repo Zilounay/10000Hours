@@ -1,0 +1,531 @@
+// "Name this item" (plan section 3.5, T53). Hand-made entries win over the automatic ones.
+// - "item": the right answer as it is shown: a weapon's short name, otherwise the full name without its colour.
+//   "picture" (optional): the exact item name whose picture is shown, when "item" fits several colours.
+// - "lookAlikes": real names (each must exist in the catalog). "misspellings": names that do not exist.
+//   Exactly 3 wrong answers in all. Real-brand traps (Zippo, Marlboro, Rolex...) go in "misspellings".
+// - "deniedTypes" / "deniedNameParts" are added to the lists in Questions/ItemNameTypes.cs. A name part counts when a
+//   word starts with it. "excludedItems": names or answers struck by hand (also automatic ones).
+// Check the result with: dotnet run -- name-candidates
+{
+  "deniedTypes": [],
+  // No boss content (Gil, 2026-12-15).
+  "deniedNameParts": [
+    "Reshala", "Killa", "Shturman", "Glukhar", "Sanitar", "Tagilla", "Zryachiy", "Kaban", "Kollontay", "Partisan",
+    "Birdeye", "Big Pipe", "Basmach", "Goons"
+  ],
+  // A picture that cannot be told apart from a look-alike, or one more near-identical small mod.
+  "excludedItems": [
+    "BNTI Zhuk body armor (Press)", "EOTech XPS3-2 holographic sight", "Schmidt & Bender PM II 3-20x50 34mm riflescope",
+    "Schmidt & Bender PM II 5-25x56 34mm riflescope", "Zenit RK-0 tactical foregrip", "Zenit RK-1 tactical foregrip",
+    "Zenit RK-6 tactical foregrip"
+  ],
+  "entries": [
+    // The starting list of the plan (3.5).
+    { "item": "AKS-74U", "lookAlikes": ["AKS-74UN", "AKS-74UB", "AKS-74"] },
+    { "item": "AKM", "lookAlikes": ["AKMN", "AKMS", "AKMSN"] },
+    { "item": "AK-74N", "lookAlikes": ["AK-74", "AK-74M", "AKS-74N"] },
+    { "item": "AK-104", "lookAlikes": ["AK-102", "AK-103", "AK-105"] },
+    { "item": "MP-155", "lookAlikes": ["MP-153", "MP-133", "MP-18"] },
+    { "item": "MP7A1", "lookAlikes": ["MP7A2", "MP5K-N", "MP9"] },
+    { "item": "MP9-N", "lookAlikes": ["MP9", "MPX", "MP5"] },
+    { "item": "PKP", "lookAlikes": ["PKM", "RPK-16", "RPD"] },
+    { "item": "RPDN", "lookAlikes": ["RPD", "RPK-16", "PKM"] },
+    { "item": "SR-25", "lookAlikes": ["SR-2M", "SR-3M", "SR-1MP"] },
+    { "item": "SV-98", "lookAlikes": ["SVDS", "SVT-40", "AVT-40"] },
+    { "item": "PP-91 Kedr", "lookAlikes": ["PP-91-01 Kedr-B", "PP-9 Klin", "PP-19-01"] },
+    { "item": "M16A2", "lookAlikes": ["M16A1", "M4A1", "M1A"] },
+    { "item": "M1911A1", "lookAlikes": ["M45A1", "M1A", "M9A3"] },
+    { "item": "UZI PRO SMG", "lookAlikes": ["UZI PRO Pistol", "UZI", "MP9"] },
+    {
+      "item": "Peltor ComTac VI headset", "picture": "Peltor ComTac VI headset (Black)",
+      "lookAlikes": ["Peltor ComTac II headset", "Peltor ComTac IV Hybrid headset", "Peltor ComTac V headset"]
+    },
+    { "item": "Desert Eagle Mk XIX", "lookAlikes": ["Desert Eagle L5", "Desert Eagle L6"], "misspellings": ["Desert Eagle Mk XIV"] },
+    {
+      "item": "Zenit RK-2 tactical foregrip",
+      "lookAlikes": ["Zenit RK-0 tactical foregrip", "Zenit RK-1 tactical foregrip", "Zenit RK-6 tactical foregrip"]
+    },
+    {
+      "item": "Military COFDM Wireless Signal Transmitter",
+      "misspellings": [
+        "Military CQFDM Wireless Signal Transmitter", "Military CODFM Wireless Signal Transmitter",
+        "Military COFMD Wireless Signal Transmitter"
+      ]
+    },
+    { "item": "Ophthalmoscope", "misspellings": ["Opthalmoscope", "Ophtalmoscope", "Ophthalmascope"] },
+    {
+      "item": "Virtex programmable processor",
+      "misspellings": ["Vertex programmable processor", "Virtix programmable processor", "Virtek programmable processor"]
+    },
+    {
+      "item": "Tetriz portable game console",
+      "misspellings": ["Tetris portable game console", "Tetrix portable game console", "Tertiz portable game console"]
+    },
+    {
+      "item": "Roler Submariner gold wrist watch",
+      "misspellings": [
+        "Rolex Submariner gold wrist watch", "Roller Submariner gold wrist watch", "Roler Submarine gold wrist watch"
+      ]
+    },
+    { "item": "Malboro Cigarettes", "misspellings": ["Marlboro Cigarettes", "Malborro Cigarettes", "Mallboro Cigarettes"] },
+    { "item": "Wilston cigarettes", "misspellings": ["Winston cigarettes", "Wilson cigarettes", "Wilstone cigarettes"] },
+    { "item": "Zibbo lighter", "misspellings": ["Zippo lighter", "Zibo lighter", "Zybbo lighter"] },
+    { "item": "Crickent lighter", "misspellings": ["Cricket lighter", "Krickent lighter", "Crickett lighter"] },
+    {
+      "item": "Can of Majaica coffee beans",
+      "misspellings": ["Can of Jamaica coffee beans", "Can of Majaika coffee beans", "Can of Maijaca coffee beans"]
+    },
+    {
+      "item": "Bottle of Dan Jackiel whiskey",
+      "misspellings": ["Bottle of Dan Jackiels whiskey", "Bottle of Don Jackiel whiskey", "Bottle of Dan Jakiel whiskey"]
+    },
+    {
+      "item": "Tube of Poxeram cold welding",
+      "misspellings": ["Tube of Poxaram cold welding", "Tube of Proxeram cold welding", "Tube of Poxeran cold welding"]
+    },
+    {
+      "item": "Shustrilo sealing foam",
+      "misspellings": ["Shustrillo sealing foam", "Shustrila sealing foam", "Shuztrilo sealing foam"]
+    },
+    {
+      "item": "Ortodontox toothpaste",
+      "misspellings": ["Orthodontox toothpaste", "Ortodentox toothpaste", "Ortodontix toothpaste"]
+    },
+    { "item": "Schaman shampoo", "misspellings": ["Shaman shampoo", "Schamann shampoo", "Chaman shampoo"] },
+    { "item": "KEKTAPE duct tape", "misspellings": ["KEKTAP duct tape", "KEKETAPE duct tape", "KECKTAPE duct tape"] },
+    { "item": "Mk-18 Mjölnir", "misspellings": ["Mk-18 Mjolnir", "Mk-18 Mjölner", "Mk-18 Mjölnyr"] },
+    { "item": "VPO-215 Gornostay", "misspellings": ["VPO-215 Gornostai", "VPO-215 Gornostaj", "VPO-215 Gornastay"] },
+    { "item": "Velociraptor", "misspellings": ["Velocirapter", "Velociraptr", "Velosiraptor"] },
+    {
+      "item": "Geiger-Muller counter",
+      "misspellings": ["Geiger-Mueller counter", "Gaiger-Muller counter", "Geiger-Muler counter"]
+    },
+    { "item": "NIXXOR lens", "misspellings": ["NIXOR lens", "NIKXOR lens", "NIXXON lens"] },
+    {
+      "item": "Tamatthi kunai knife replica",
+      "misspellings": ["Tamathi kunai knife replica", "Tamatti kunai knife replica", "Tamatthy kunai knife replica"]
+    },
+    { "item": "Viibiin sneaker", "misspellings": ["Vibiin sneaker", "Viibin sneaker", "Viiibin sneaker"] },
+    { "item": "Axel parrot figurine", "misspellings": ["Alex parrot figurine", "Axl parrot figurine", "Axell parrot figurine"] },
+    { "item": "Clin window cleaner", "misspellings": ["Klin window cleaner", "Cline window cleaner", "Clinn window cleaner"] },
+
+    // Weapons: real look-alikes (T53).
+    { "item": "M4A1", "lookAlikes": ["HK 416A5", "M16A2", "TX-15 DML"] },
+    { "item": "HK 416A5", "lookAlikes": ["M4A1", "TX-15 DML", "ADAR 2-15"] },
+    { "item": "TX-15 DML", "lookAlikes": ["ADAR 2-15", "M4A1", "HK 416A5"] },
+    { "item": "ADAR 2-15", "lookAlikes": ["TX-15 DML", "M4A1", "M16A1"] },
+    { "item": "Mk 16", "lookAlikes": ["Mk 17", "Mk47", "Mk 43 Mod 1"] },
+    { "item": "Mk 17", "lookAlikes": ["Mk 16", "SPEAR 6.8", "SA58"] },
+    { "item": "SPEAR 6.8", "lookAlikes": ["MCX", "Mk 17", "SA58"] },
+    { "item": "MCX", "lookAlikes": ["MPX", "SPEAR 6.8", "Mk 16"] },
+    { "item": "MPX", "lookAlikes": ["MCX", "MP5", "MP9-N"] },
+    { "item": "MP5", "lookAlikes": ["MP5K-N", "MPX", "MP7A1"] },
+    { "item": "MP5K-N", "lookAlikes": ["MP5", "MP7A2", "MP9-N"] },
+    { "item": "MP7A2", "lookAlikes": ["MP7A1", "MP5K-N", "MP9-N"] },
+    { "item": "UMP 45", "lookAlikes": ["MP5", "MPX", "UZI"] },
+    { "item": "UZI", "lookAlikes": ["UZI PRO SMG", "UZI PRO Pistol", "MP9-N"] },
+    { "item": "VSS Vintorez", "lookAlikes": ["AS VAL", "VSK-94", "9A-91"] },
+    { "item": "AS VAL", "lookAlikes": ["VSS Vintorez", "AS VAL MOD.4", "VSK-94"] },
+    { "item": "9A-91", "lookAlikes": ["VSK-94", "SR-3M", "AS VAL"] },
+    { "item": "VSK-94", "lookAlikes": ["9A-91", "VSS Vintorez", "SR-3M"] },
+    { "item": "SR-3M", "lookAlikes": ["SR-2M", "AS VAL", "9A-91"] },
+    { "item": "SR-2M", "lookAlikes": ["SR-1MP", "SR-3M", "SR-25"] },
+    { "item": "SR-1MP", "lookAlikes": ["SR-2M", "SR-3M", "SR-25"] },
+    { "item": "RSASS", "lookAlikes": ["SR-25", "G28", "SA58"] },
+    { "item": "G28", "lookAlikes": ["G36", "SR-25", "RSASS"] },
+    { "item": "G36", "lookAlikes": ["G28", "AUG A3", "Type 20"] },
+    { "item": "AUG A1", "lookAlikes": ["AUG A3", "G36", "QBZ-191"] },
+    { "item": "PP-19-01", "lookAlikes": ["PP-91 Kedr", "PP-9 Klin", "PP-91-01 Kedr-B"] },
+    { "item": "PP-9 Klin", "lookAlikes": ["PP-91 Kedr", "PP-91-01 Kedr-B", "PP-19-01"] },
+    { "item": "APS", "lookAlikes": ["APB", "PB", "PM"] },
+    { "item": "APB", "lookAlikes": ["APS", "PB", "PM"] },
+    { "item": "PM", "lookAlikes": ["PB", "APS", "TT"] },
+    { "item": "TT", "lookAlikes": ["PM", "APS", "M1911A1"] },
+    { "item": "Glock 17", "lookAlikes": ["Glock 18C", "Glock 19X", "P226R"] },
+    { "item": "M45A1", "lookAlikes": ["M1911A1", "USP .45", "M9A3"] },
+    { "item": "USP .45", "lookAlikes": ["P226R", "Glock 17", "M9A3"] },
+    { "item": "P226R", "lookAlikes": ["M9A3", "USP .45", "Glock 17"] },
+    { "item": "PL-15", "lookAlikes": ["MP-443 Grach", "Glock 17", "M9A3"] },
+    { "item": "MP-443 Grach", "lookAlikes": ["PL-15", "P226R", "MP-153"] },
+    { "item": "RSh-12", "lookAlikes": ["ASh-12", "CR 50DS", "CR 200DS"] },
+    { "item": "ASh-12", "lookAlikes": ["RSh-12", "AK-12", "AS VAL"] },
+    { "item": "AK-12", "lookAlikes": ["AK-74M", "AK-545", "AK-308"] },
+    { "item": "AK-308", "lookAlikes": ["AK-12", "AK-103", "AK-545"] },
+    { "item": "AK-545", "lookAlikes": ["AK-545 Short", "AK-12", "AK-74M"] },
+    { "item": "AK-545 Short", "lookAlikes": ["AK-545", "AKS-74U", "AK-105"] },
+    { "item": "NL545 GP", "lookAlikes": ["NL545 DI", "AK-545", "AK-74"] },
+    { "item": "AK-105", "lookAlikes": ["AK-104", "AK-102", "AK-74M"] },
+    { "item": "AK-103", "lookAlikes": ["AK-101", "AK-104", "AKM"] },
+    { "item": "AK-74M", "lookAlikes": ["AK-74", "AK-74N", "AK-12"] },
+    { "item": "RD-704", "lookAlikes": ["AKM", "Mk47", "AK-103"] },
+    { "item": "Mk47", "lookAlikes": ["RD-704", "Mk 16", "Mk 17"] },
+    { "item": "M700", "lookAlikes": ["T-5000M", "DVL-10", "SV-98"] },
+    { "item": "T-5000M", "lookAlikes": ["M700", "DVL-10", "AXMC"] },
+    { "item": "AXMC", "lookAlikes": ["TRG M10", "T-5000M", "M700"] },
+    { "item": "TRG M10", "lookAlikes": ["AXMC", "T-5000M", "DVL-10"] },
+    { "item": "DVL-10", "lookAlikes": ["SV-98", "T-5000M", "M700"] },
+    { "item": "M870", "lookAlikes": ["590A1", "MP-133", "M3 Super 90"] },
+    { "item": "MP-133", "lookAlikes": ["MP-153", "MP-155", "M870"] },
+    { "item": "MP-43-1C", "lookAlikes": ["MP-18", "MTs-255-12", "MP-133"] },
+    { "item": "M60E6", "lookAlikes": ["Mk 43 Mod 1", "PKM", "RPK-16"] },
+    { "item": "Mk 43 Mod 1", "lookAlikes": ["M60E6", "PKP", "RPD"] },
+    { "item": "RPK-16", "lookAlikes": ["RPD", "PKP", "AK-12"] },
+    { "item": "Blicky", "misspellings": ["Blickey", "Blikky", "Blicki"] },
+
+    // Everything else: similar real items (T53).
+    {
+      "item": "Broken GPhone smartphone",
+      "lookAlikes": ["Broken GPhone X smartphone", "Golden 1GPhone smartphone", "Scourge's smartphone"]
+    },
+    { "item": "Broken LCD", "lookAlikes": ["Working LCD", "Broken GPhone smartphone", "Tetriz portable game console"] },
+    { "item": "Working LCD", "lookAlikes": ["Broken LCD", "Printed circuit board", "Tetriz portable game console"] },
+    { "item": "Printed circuit board", "lookAlikes": ["Military circuit board", "Microcontroller board", "Electronic components"] },
+    { "item": "Military circuit board", "lookAlikes": ["Printed circuit board", "Microcontroller board", "Military power filter"] },
+    { "item": "Capacitors", "lookAlikes": ["Electronic components", "Phase control relay", "Printed circuit board"] },
+    { "item": "Electronic components", "lookAlikes": ["Capacitors", "Microcontroller board", "Printed circuit board"] },
+    { "item": "PC CPU", "lookAlikes": ["Virtex programmable processor", "IBX Gigachad cryptographic processor", "RAM stick"] },
+    { "item": "Graphics card", "lookAlikes": ["PC CPU", "RAM stick", "Power supply unit"] },
+    { "item": "Power supply unit", "lookAlikes": ["CPU fan", "Graphics card", "DVD drive"] },
+    { "item": "CPU fan", "lookAlikes": ["Power supply unit", "PC CPU", "Graphics card"] },
+    { "item": "Damaged hard drive", "lookAlikes": ["SSD drive", "SAS drive", "DVD drive"] },
+    { "item": "SSD drive", "lookAlikes": ["SAS drive", "Damaged hard drive", "Military flash drive"] },
+    { "item": "SAS drive", "lookAlikes": ["SSD drive", "Damaged hard drive", "Secure Flash drive"] },
+    { "item": "Secure Flash drive", "lookAlikes": ["Military flash drive", "Encrypted flash drive", "Military thumb drive"] },
+    { "item": "Military flash drive", "lookAlikes": ["Secure Flash drive", "Military thumb drive", "Encrypted flash drive"] },
+    {
+      "item": "Flash drive with Prapor's hash codes",
+      "lookAlikes": ["Flash drive with Mr. Kerman's hash codes", "Encrypted flash drive", "Secure Flash drive"]
+    },
+    {
+      "item": "Flash drive with Mr. Kerman's hash codes",
+      "lookAlikes": ["Flash drive with Prapor's hash codes", "Military thumb drive", "Secure Flash drive"]
+    },
+    { "item": "Power cord", "lookAlikes": ["Military cable", "Bundle of wires", "Paracord"] },
+    { "item": "Military cable", "lookAlikes": ["Power cord", "Bundle of wires", "Military power filter"] },
+    { "item": "Bundle of wires", "lookAlikes": ["Power cord", "Military cable", "Insulating tape"] },
+    { "item": "Light bulb", "lookAlikes": ["Energy-saving lamp", "Ultraviolet lamp", "Spark plug"] },
+    { "item": "Energy-saving lamp", "lookAlikes": ["Light bulb", "Ultraviolet lamp", "Radiator helix"] },
+    { "item": "T-Shaped plug", "lookAlikes": ["Spark plug", "Power cord", "Phase control relay"] },
+    { "item": "Spark plug", "lookAlikes": ["T-Shaped plug", "Light bulb", "Capacitors"] },
+    { "item": "Gas analyzer", "lookAlikes": ["Geiger-Muller counter", "UHF RFID Reader", "Analog thermometer"] },
+    { "item": "UHF RFID Reader", "misspellings": ["UHF RIFD Reader", "UFH RFID Reader", "UHF RFDI Reader"] },
+    {
+      "item": "Phased array element",
+      "misspellings": ["Phase array element", "Phased aray element", "Phazed array element"]
+    },
+    {
+      "item": "Military gyrotachometer",
+      "misspellings": ["Military gyrotachometr", "Military gyrotahometer", "Military girotachometer"]
+    },
+    {
+      "item": "Ultralink satellite communication module",
+      "misspellings": [
+        "Starlink satellite communication module", "Ultralinc satellite communication module",
+        "Ultrallink satellite communication module"
+      ]
+    },
+    {
+      "item": "LEDX Skin Transilluminator",
+      "misspellings": ["LEDX Skin Transiluminator", "LEDX Skin Transillumminator", "LEDX Skin Transilluminater"]
+    },
+    {
+      "item": "Portable defibrillator",
+      "misspellings": ["Portable defibrilator", "Portable defribillator", "Portable defibrillater"]
+    },
+    { "item": "Intelligence folder", "misspellings": ["Inteligence folder", "Intelligense folder", "Intelligance folder"] },
+    {
+      "item": "Bottle of OLOLO Multivitamins",
+      "misspellings": ["Bottle of OLOLOLO Multivitamins", "Bottle of OLOLO Multivitamines", "Bottle of OLOL Multivitamins"]
+    },
+    { "item": "Bottle of saline solution", "lookAlikes": ["Bottle of hydrogen peroxide", "Medical bloodset", "Pile of meds"] },
+    {
+      "item": "Bottle of hydrogen peroxide",
+      "lookAlikes": ["Bottle of saline solution", "Bottle of OLOLO Multivitamins", "Ox bleach"]
+    },
+    { "item": "Medical tools", "lookAlikes": ["Medical bloodset", "Toolset", "Sewing kit"] },
+    { "item": "Toolset", "lookAlikes": ["Medical tools", "Set of files \"Master\"", "Sewing kit"] },
+    { "item": "Sewing kit", "lookAlikes": ["Toolset", "Medical tools", "Paracord"] },
+    {
+      "item": "UZRGM grenade fuze",
+      "misspellings": ["UZRGM grenade fuse", "UZGRM grenade fuze", "URZGM grenade fuze"]
+    },
+    {
+      "item": "Press pass (issued for NoiceGuy)",
+      "misspellings": ["Press pass (issued for NoiseGuy)", "Press pass (issued for NiceGuy)", "Press pass (issued for NoiceGai)"]
+    },
+    { "item": "Weapon parts", "lookAlikes": ["Metal spare parts", "Radar station spare parts", "Bolts"] },
+    { "item": "Metal spare parts", "lookAlikes": ["Weapon parts", "Radar station spare parts", "Bolts"] },
+
+    { "item": "Salewa first aid kit", "lookAlikes": ["Car first aid kit", "IFAK individual first aid kit", "AFAK tactical individual first aid kit"] },
+    { "item": "Car first aid kit", "lookAlikes": ["Salewa first aid kit", "AI-2 medkit", "Grizzly medical kit"] },
+    { "item": "IFAK individual first aid kit", "lookAlikes": ["AFAK tactical individual first aid kit", "Car first aid kit", "Salewa first aid kit"] },
+    { "item": "AFAK tactical individual first aid kit", "lookAlikes": ["IFAK individual first aid kit", "Salewa first aid kit", "Grizzly medical kit"] },
+    { "item": "Grizzly medical kit", "lookAlikes": ["Salewa first aid kit", "AFAK tactical individual first aid kit", "Car first aid kit"] },
+
+    { "item": "Rechargeable battery", "lookAlikes": ["Cyclon rechargeable battery", "GreenBat lithium battery", "AA Battery"] },
+    { "item": "Cyclon rechargeable battery", "lookAlikes": ["Rechargeable battery", "GreenBat lithium battery", "D Size battery"] },
+    { "item": "D Size battery", "lookAlikes": ["AA Battery", "Rechargeable battery", "Cyclon rechargeable battery"] },
+    { "item": "Car battery", "lookAlikes": ["6-STEN-140-M military battery", "Cyclon rechargeable battery", "Portable Powerbank"] },
+    { "item": "6-STEN-140-M military battery", "lookAlikes": ["Car battery", "Cyclon rechargeable battery", "Portable Powerbank"] },
+
+    { "item": "SurvL Survivor Lighter", "lookAlikes": ["Zibbo lighter", "Crickent lighter", "Old firesteel"] },
+    { "item": "Classic matches", "lookAlikes": ["Hunting matches", "Dry fuel", "Old firesteel"] },
+    { "item": "Hunting matches", "lookAlikes": ["Classic matches", "Dry fuel", "SurvL Survivor Lighter"] },
+    { "item": "Gunpowder \"Eagle\"", "lookAlikes": ["Gunpowder \"Hawk\"", "Gunpowder \"Kite\"", "Can of thermite"] },
+    { "item": "Gunpowder \"Hawk\"", "lookAlikes": ["Gunpowder \"Eagle\"", "Gunpowder \"Kite\"", "TP-200 TNT brick"] },
+    { "item": "Gunpowder \"Kite\"", "lookAlikes": ["Gunpowder \"Eagle\"", "Gunpowder \"Hawk\"", "Can of thermite"] },
+    { "item": "Metal fuel tank", "lookAlikes": ["Expeditionary fuel tank", "Propane tank (5L)", "Fuel conditioner"] },
+    { "item": "Expeditionary fuel tank", "lookAlikes": ["Metal fuel tank", "Propane tank (5L)", "Special 40-degree fuel"] },
+    { "item": "Fuel conditioner", "lookAlikes": ["Metal fuel tank", "WD-40 (400ml)", "AMG-10 hydraulic fluid"] },
+    { "item": "FireKlean gun lube", "misspellings": ["FireClean gun lube", "FireKleen gun lube", "FierKlean gun lube"] },
+
+    { "item": "Can of TarCola soda", "lookAlikes": ["Can of RatCola soda", "Can of Hot Rod energy drink", "Can of Max Energy energy drink"] },
+    { "item": "Can of RatCola soda", "lookAlikes": ["Can of TarCola soda", "Can of Ice Green tea", "Can of Hot Rod energy drink"] },
+    { "item": "Can of Hot Rod energy drink", "lookAlikes": ["Can of Max Energy energy drink", "Can of Ice Green tea", "Can of TarCola soda"] },
+    { "item": "Can of Max Energy energy drink", "lookAlikes": ["Can of Hot Rod energy drink", "Can of RatCola soda", "Can of Ice Green tea"] },
+    { "item": "Can of Ice Green tea", "lookAlikes": ["Can of TarCola soda", "Can of Max Energy energy drink", "Can of RatCola soda"] },
+    { "item": "Pack of milk", "lookAlikes": ["Pack of apple juice", "Pack of Grand juice", "Pack of Vita juice"] },
+    { "item": "Pack of apple juice", "lookAlikes": ["Pack of Grand juice", "Pack of Vita juice", "Pack of Russian Army pineapple juice"] },
+    { "item": "Pack of Grand juice", "lookAlikes": ["Pack of Vita juice", "Pack of apple juice", "Pack of milk"] },
+    { "item": "Pack of Vita juice", "lookAlikes": ["Pack of Grand juice", "Pack of apple juice", "Pack of Russian Army pineapple juice"] },
+    { "item": "Bottle of water (0.6L)", "lookAlikes": ["Bottle of YMXC water", "Aquamari water bottle with filter", "Canister with purified water"] },
+    { "item": "Aquamari water bottle with filter", "lookAlikes": ["Bottle of water (0.6L)", "Bottle of YMXC water", "Everclear two-stage water filter"] },
+    { "item": "Canister with purified water", "lookAlikes": ["Aquamari water bottle with filter", "Bottle of water (0.6L)", "Emergency Water Ration"] },
+    { "item": "Emergency Water Ration", "lookAlikes": ["Iskra ration pack", "MRE ration pack", "Bottle of water (0.6L)"] },
+    { "item": "Bottle of Tarkovskaya vodka", "lookAlikes": ["Bottle of Dan Jackiel whiskey", "Bottle of Fierce Hatchling moonshine", "Bottle of Pevko Light beer"] },
+    { "item": "Bottle of Fierce Hatchling moonshine", "lookAlikes": ["Bottle of Tarkovskaya vodka", "Bottle of Dan Jackiel whiskey", "Bottle of Pevko Light beer"] },
+    { "item": "Bottle of Pevko Light beer", "misspellings": ["Bottle of Pivko Light beer", "Bottle of Pevco Light beer", "Bottle of Pewko Light beer"] },
+    {
+      "item": "Bottle of Norvinsky Yadreniy premium kvass (0.6L)",
+      "misspellings": [
+        "Bottle of Norvinskiy Yadreniy premium kvass (0.6L)", "Bottle of Norvinsky Yadreny premium kvass (0.6L)",
+        "Bottle of Norwinsky Yadreniy premium kvass (0.6L)"
+      ]
+    },
+
+    { "item": "Alyonka chocolate bar", "misspellings": ["Alenka chocolate bar", "Alyonca chocolate bar", "Aljonka chocolate bar"] },
+    { "item": "Slickers chocolate bar", "misspellings": ["Snickers chocolate bar", "Slikers chocolate bar", "Slickerz chocolate bar"] },
+    { "item": "Emelya rye croutons", "misspellings": ["Yemelya rye croutons", "Emelia rye croutons", "Emelja rye croutons"] },
+    { "item": "Rye croutons", "lookAlikes": ["Emelya rye croutons", "Army crackers", "Pack of instant noodles"] },
+    { "item": "Iskra ration pack", "lookAlikes": ["MRE ration pack", "Emergency Water Ration", "Pack of Tarker dried meat"] },
+    { "item": "Can of humpback salmon", "lookAlikes": ["Can of pacific saury", "Can of sprats", "Can of squash spread"] },
+    { "item": "Can of sprats", "lookAlikes": ["Can of pacific saury", "Can of humpback salmon", "Can of green peas"] },
+    { "item": "Can of condensed milk", "lookAlikes": ["Can of green peas", "Can of squash spread", "Can of humpback salmon"] },
+    { "item": "Can of squash spread", "lookAlikes": ["Can of green peas", "Can of condensed milk", "Can of pacific saury"] },
+    { "item": "Pack of sugar", "lookAlikes": ["Pack of sodium bicarbonate", "Pack of chlorine", "Pack of oat flakes"] },
+    { "item": "Pack of Arseniy buckwheat", "lookAlikes": ["Pack of oat flakes", "Pack of instant noodles", "Pack of sugar"] },
+    { "item": "Salty Dog beef sausage", "lookAlikes": ["Pack of Tarker dried meat", "Can of GigaBeef meat", "Can of duck pate"] },
+
+    { "item": "Pack of chlorine", "lookAlikes": ["Pack of sodium bicarbonate", "Can of white salt", "Pack of sugar"] },
+    { "item": "Pack of sodium bicarbonate", "lookAlikes": ["Pack of chlorine", "Pack of sugar", "Can of white salt"] },
+    { "item": "Ox bleach", "lookAlikes": ["Clin window cleaner", "Smoked Chimney drain cleaner", "Alkaline cleaner for heat exchangers"] },
+    { "item": "PAID AntiRoach spray", "misspellings": ["RAID AntiRoach spray", "PAID AntiRoatch spray", "PAID AntyRoach spray"] },
+    { "item": "Toothpaste", "lookAlikes": ["Ortodontox toothpaste", "Schaman shampoo", "Soap"] },
+    { "item": "Soap", "lookAlikes": ["Toothpaste", "Schaman shampoo", "Deadlyslob's beard oil"] },
+    {
+      "item": "LVNDMARK's rat poison",
+      "misspellings": ["LANDMARK's rat poison", "LVNDMRK's rat poison", "LVDNMARK's rat poison"]
+    },
+    { "item": "Aquapeps water purification tablets", "misspellings": ["Aquatabs water purification tablets", "Aquapebs water purification tablets", "Aquappeps water purification tablets"] },
+
+    { "item": "Duct tape", "lookAlikes": ["KEKTAPE duct tape", "Insulating tape", "Paracord"] },
+    { "item": "Insulating tape", "lookAlikes": ["Duct tape", "KEKTAPE duct tape", "Bundle of wires"] },
+    { "item": "Bolts", "lookAlikes": ["Screw nuts", "Pack of screws", "Pack of nails"] },
+    { "item": "Screw nuts", "lookAlikes": ["Bolts", "Pack of screws", "Pack of nails"] },
+    { "item": "Pack of screws", "lookAlikes": ["Pack of nails", "Bolts", "Screw nuts"] },
+    { "item": "Pack of nails", "lookAlikes": ["Pack of screws", "Screw nuts", "Bolts"] },
+    { "item": "Xenomorph sealing foam", "lookAlikes": ["Shustrilo sealing foam", "Tube of Poxeram cold welding", "Silicone tube"] },
+    { "item": "Silicone tube", "lookAlikes": ["Corrugated hose", "Military corrugated tube", "Tube of Poxeram cold welding"] },
+    { "item": "Corrugated hose", "lookAlikes": ["Military corrugated tube", "Silicone tube", "Paracord"] },
+    { "item": "Aramid fiber fabric", "lookAlikes": ["Cordura polyamide fabric", "Ripstop fabric", "Fleece fabric"] },
+    { "item": "Cordura polyamide fabric", "lookAlikes": ["Aramid fiber fabric", "Ripstop fabric", "Fleece fabric"] },
+    { "item": "Ripstop fabric", "lookAlikes": ["Fleece fabric", "Aramid fiber fabric", "Cordura polyamide fabric"] },
+    { "item": "Fleece fabric", "lookAlikes": ["Ripstop fabric", "Cordura polyamide fabric", "Aramid fiber fabric"] },
+    { "item": "Water filter", "lookAlikes": ["Gas mask air filter", "FP-100 filter absorber", "Everclear two-stage water filter"] },
+    { "item": "Gas mask air filter", "lookAlikes": ["Water filter", "FP-100 filter absorber", "Military power filter"] },
+
+    { "item": "Pliers", "lookAlikes": ["Pliers Elite", "Round pliers", "Nippers"] },
+    { "item": "Pliers Elite", "lookAlikes": ["Pliers", "Round pliers", "Nippers"] },
+    { "item": "Screwdriver", "lookAlikes": ["Flat screwdriver", "Flat screwdriver (Long)", "Awl"] },
+    { "item": "Flat screwdriver (Long)", "lookAlikes": ["Flat screwdriver", "Screwdriver", "Awl"] },
+    { "item": "Wrench", "lookAlikes": ["Pipe grip wrench", "Ratchet wrench", "Inseq gas pipe wrench"] },
+    { "item": "Pipe grip wrench", "lookAlikes": ["Inseq gas pipe wrench", "Wrench", "Ratchet wrench"] },
+    { "item": "Inseq gas pipe wrench", "lookAlikes": ["Pipe grip wrench", "Wrench", "Ratchet wrench"] },
+    { "item": "Hand drill", "lookAlikes": ["Electric drill", "Set of files \"Master\"", "Toolset"] },
+    { "item": "Electric drill", "lookAlikes": ["Hand drill", "Electric motor", "Toolset"] },
+    { "item": "Metal cutting scissors", "lookAlikes": ["Nippers", "Bulbex cable cutter", "Pliers"] },
+
+    { "item": "Diary", "lookAlikes": ["Slim diary", "Tech manual", "Intelligence folder"] },
+    { "item": "Slim diary", "lookAlikes": ["Diary", "Tech manual", "Battered antique book"] },
+    { "item": "Tech manual", "lookAlikes": ["Advanced Electronic Materials textbook", "Silicon Optoelectronic Integrated Circuits textbook", "BakeEzy cook book"] },
+    { "item": "Advanced Electronic Materials textbook", "lookAlikes": ["Silicon Optoelectronic Integrated Circuits textbook", "Tech manual", "BakeEzy cook book"] },
+    { "item": "Silicon Optoelectronic Integrated Circuits textbook", "lookAlikes": ["Advanced Electronic Materials textbook", "Tech manual", "BakeEzy cook book"] },
+    { "item": "Battered antique book", "lookAlikes": ["Diary", "BakeEzy cook book", "Slim diary"] },
+
+    { "item": "Bronze lion figurine", "lookAlikes": ["Cat figurine", "Horse figurine", "Golden rooster figurine"] },
+    { "item": "Cat figurine", "lookAlikes": ["Bronze lion figurine", "Horse figurine", "Raven figurine"] },
+    { "item": "Horse figurine", "lookAlikes": ["Cat figurine", "Bronze lion figurine", "Golden rooster figurine"] },
+    { "item": "Golden rooster figurine", "lookAlikes": ["Bronze lion figurine", "Raven figurine", "Axel parrot figurine"] },
+    { "item": "Raven figurine", "lookAlikes": ["Axel parrot figurine", "Golden rooster figurine", "Cat figurine"] },
+    { "item": "Golden neck chain", "lookAlikes": ["Chainlet", "Chain with Prokill medallion", "Silver Badge"] },
+    { "item": "Chainlet", "lookAlikes": ["Golden neck chain", "Chain with Prokill medallion", "Lega Medal"] },
+    { "item": "Chain with Prokill medallion", "lookAlikes": ["Golden neck chain", "Chainlet", "Lega Medal"] },
+    { "item": "Antique teapot", "lookAlikes": ["Antique vase", "Wooden clock", "Golden egg"] },
+    { "item": "Antique vase", "lookAlikes": ["Antique teapot", "Wooden clock", "Battered antique book"] },
+    { "item": "Physical Bitcoin", "lookAlikes": ["Left half of a Physical Bitcoin", "Right half of a Physical Bitcoin", "Golden egg"] },
+
+    // Gear: similar real items (T53).
+    {
+      "item": "Peltor ComTac II headset", "lookAlikes": ["Peltor ComTac IV Hybrid headset", "Peltor ComTac V headset", "Peltor Tactical Sport headset"]
+    },
+    {
+      "item": "Peltor ComTac IV Hybrid headset", "lookAlikes": ["Peltor ComTac II headset", "Peltor ComTac V headset", "Peltor ComTac VI headset"]
+    },
+    { "item": "Peltor ComTac V headset", "lookAlikes": ["Peltor ComTac VI headset", "Peltor ComTac IV Hybrid headset", "Peltor ComTac II headset"] },
+    {
+      "item": "MSA Sordin Supreme PRO-X/L headset",
+      "lookAlikes": ["Peltor ComTac II headset", "Walker's XCEL 500BT Digital headset", "OPSMEN Earmor M32 headset"]
+    },
+    {
+      "item": "Walker's XCEL 500BT Digital headset",
+      "lookAlikes": ["Walker's Razor Digital headset", "MSA Sordin Supreme PRO-X/L headset", "Peltor Tactical Sport headset"]
+    },
+    {
+      "item": "Altyn assault helmet", "picture": "Altyn assault helmet (Olive Drab)",
+      "lookAlikes": ["Rys-T assault helmet", "Maska-1SCh bulletproof helmet", "Vulkan-5 LShZ-5 bulletproof helmet"]
+    },
+    {
+      "item": "Rys-T assault helmet",
+      "lookAlikes": ["Altyn assault helmet", "Maska-1SCh bulletproof helmet", "Vulkan-5 LShZ-5 bulletproof helmet"]
+    },
+    {
+      "item": "Maska-1SCh bulletproof helmet", "picture": "Maska-1SCh bulletproof helmet (Olive Drab)",
+      "lookAlikes": ["Altyn assault helmet", "Rys-T assault helmet", "Vulkan-5 LShZ-5 bulletproof helmet"]
+    },
+    {
+      "item": "Vulkan-5 LShZ-5 bulletproof helmet", "picture": "Vulkan-5 LShZ-5 bulletproof helmet (Black)",
+      "lookAlikes": ["Altyn assault helmet", "Rys-T assault helmet", "Maska-1SCh bulletproof helmet"]
+    },
+    { "item": "ZSh-1-2M helmet", "lookAlikes": ["BNTI LShZ-2DTM helmet", "6B47 Ratnik-BSh helmet", "SSh-68 steel helmet"] },
+    { "item": "BNTI LShZ-2DTM helmet", "lookAlikes": ["ZSh-1-2M helmet", "LShZ lightweight helmet", "6B47 Ratnik-BSh helmet"] },
+    { "item": "UNTAR helmet", "lookAlikes": ["FORT Kiver-M bulletproof helmet", "6B47 Ratnik-BSh helmet", "SSh-68 steel helmet"] },
+    { "item": "6B47 Ratnik-BSh helmet", "lookAlikes": ["UNTAR helmet", "FORT Kiver-M bulletproof helmet", "ZSh-1-2M helmet"] },
+    { "item": "FORT Kiver-M bulletproof helmet", "lookAlikes": ["UNTAR helmet", "6B47 Ratnik-BSh helmet", "SSh-68 steel helmet"] },
+    {
+      "item": "HighCom Striker ACHHC IIIA helmet", "picture": "HighCom Striker ACHHC IIIA helmet (Black)",
+      "lookAlikes": ["HighCom Striker ULACH IIIA helmet", "MSA ACH TC-2001 MICH Series helmet", "MSA Gallet TC 800 High Cut combat helmet"]
+    },
+    {
+      "item": "HighCom Striker ULACH IIIA helmet", "picture": "HighCom Striker ULACH IIIA helmet (Black)",
+      "lookAlikes": ["HighCom Striker ACHHC IIIA helmet", "MSA Gallet TC 800 High Cut combat helmet", "Team Wendy EXFIL Ballistic Helmet"]
+    },
+    {
+      "item": "MSA Gallet TC 800 High Cut combat helmet",
+      "lookAlikes": ["Ops-Core FAST MT Super High Cut helmet", "Diamond Age NeoSteel High Cut helmet", "Team Wendy EXFIL Ballistic Helmet"]
+    },
+    {
+      "item": "Ops-Core FAST MT Super High Cut helmet", "picture": "Ops-Core FAST MT Super High Cut helmet (Black)",
+      "lookAlikes": ["MSA Gallet TC 800 High Cut combat helmet", "Diamond Age NeoSteel High Cut helmet", "Team Wendy EXFIL Ballistic Helmet"]
+    },
+    { "item": "BNTI Gzhel-K body armor", "lookAlikes": ["BNTI Zhuk body armor", "BNTI Kirasa-N body armor", "BNTI Module-3M body armor"] },
+    { "item": "BNTI Zhuk body armor", "lookAlikes": ["BNTI Gzhel-K body armor", "BNTI Kirasa-N body armor", "FORT Redut-M body armor"] },
+    { "item": "FORT Redut-M body armor", "lookAlikes": ["FORT Redut-T5 body armor", "FORT Defender-2 body armor", "6B43 Zabralo-Sh body armor"] },
+    { "item": "FORT Redut-T5 body armor", "lookAlikes": ["FORT Redut-M body armor", "FORT Defender-2 body armor", "6B43 Zabralo-Sh body armor"] },
+    { "item": "FORT Defender-2 body armor", "lookAlikes": ["FORT Redut-M body armor", "FORT Redut-T5 body armor", "BNTI Gzhel-K body armor"] },
+    { "item": "6B43 Zabralo-Sh body armor", "lookAlikes": ["6B23-1 body armor", "6B13 assault armor", "6B45 body armor"] },
+    { "item": "6B23-1 body armor", "lookAlikes": ["6B43 Zabralo-Sh body armor", "6B13 assault armor", "6B2 body armor"] },
+    {
+      "item": "NPP KlASS Korund-VM body armor", "picture": "NPP KlASS Korund-VM body armor (Black)",
+      "lookAlikes": ["NPP KlASS Kora-Kulon body armor", "BNTI Gzhel-K body armor", "FORT Redut-M body armor"]
+    },
+    {
+      "item": "NPP KlASS Kora-Kulon body armor", "picture": "NPP KlASS Kora-Kulon body armor (Black)",
+      "lookAlikes": ["NPP KlASS Korund-VM body armor", "BNTI Kirasa-N body armor", "FORT Redut-M body armor"]
+    },
+    {
+      "item": "Interceptor OTV body armor", "picture": "Interceptor OTV body armor (UCP)",
+      "lookAlikes": ["IOTV Gen4 body armor", "HighCom Trooper TFO body armor", "NFM THOR Integrated Carrier body armor"]
+    },
+    {
+      "item": "HighCom Trooper TFO body armor", "picture": "HighCom Trooper TFO body armor (MultiCam)",
+      "lookAlikes": ["Interceptor OTV body armor", "NFM THOR Concealable Reinforced Vest body armor", "IOTV Gen4 body armor"]
+    },
+    { "item": "Pilgrim tourist backpack", "lookAlikes": ["LolKek 3F Transfer tourist backpack", "Scav backpack", "Mystery Ranch Blackjack 50 backpack"] },
+    { "item": "LolKek 3F Transfer tourist backpack", "lookAlikes": ["Pilgrim tourist backpack", "Scav backpack", "Transformer Bag"] },
+    { "item": "Scav backpack", "lookAlikes": ["VKBO army bag", "Pilgrim tourist backpack", "SSO Attack 2 raid backpack"] },
+    {
+      "item": "Mystery Ranch Blackjack 50 backpack",
+      "lookAlikes": ["Mystery Ranch Terraframe backpack", "Mystery Ranch SATL Bridger Assault Pack", "Mystery Ranch NICE COMM 3 BVS frame system"]
+    },
+    { "item": "Hazard 4 Pillbox backpack", "lookAlikes": ["Hazard 4 Takedown sling backpack", "Hazard 4 Drawbridge backpack", "Oakley Mechanism heavy duty backpack"] },
+    {
+      "item": "Gruppa 99 T30 backpack", "picture": "Gruppa 99 T30 backpack (Black)",
+      "lookAlikes": ["Gruppa 99 T20 backpack", "Mystery Ranch Blackjack 50 backpack", "Eberlestock F5 Switchblade backpack"]
+    },
+    { "item": "6Sh118 raid backpack", "lookAlikes": ["SSO Attack 2 raid backpack", "Tehinkom RK-PT-25 patrol backpack", "Eberlestock G2 Gunslinger II backpack"] },
+    { "item": "Duffle bag", "lookAlikes": ["VKBO army bag", "Tactical sling bag", "Transformer Bag"] },
+    {
+      "item": "L3Harris GPNVG-18 night vision goggles",
+      "lookAlikes": ["L3Harris PVS-31A night vision goggles", "PNV-10T night vision goggles", "Armasight N-15 night vision goggles"]
+    },
+    { "item": "PNV-10T night vision goggles", "lookAlikes": ["PNV-57E night vision goggles", "L3Harris AN/PVS-14 night vision monocular", "Armasight N-15 night vision goggles"] },
+    { "item": "PNV-57E night vision goggles", "lookAlikes": ["PNV-10T night vision goggles", "Armasight N-15 night vision goggles", "L3Harris GPNVG-18 night vision goggles"] },
+    {
+      "item": "L3Harris AN/PVS-14 night vision monocular",
+      "lookAlikes": ["L3Harris PVS-31A night vision goggles", "PNV-10T night vision goggles", "Armasight N-15 night vision goggles"]
+    },
+    {
+      "item": "Trijicon REAP-IR thermal scope",
+      "lookAlikes": [
+        "FLIR RS-32 2.25-9x 35mm 60Hz thermal riflescope", "Armasight Zeus-Pro 640 2-8x50 30Hz thermal scope",
+        "Torrey Pines Logic T12W 30Hz thermal reflex sight"
+      ]
+    },
+    {
+      "item": "FLIR RS-32 2.25-9x 35mm 60Hz thermal riflescope",
+      "lookAlikes": [
+        "Trijicon REAP-IR thermal scope", "Armasight Zeus-Pro 640 2-8x50 30Hz thermal scope",
+        "SIG Sauer ECHO1 1-2x30mm 30Hz thermal reflex scope"
+      ]
+    },
+    { "item": "EOTech XPS3-0 holographic sight", "lookAlikes": ["EOTech EXPS3-0 holographic sight", "EOTech 553 holographic sight", "EOTech HHS-1 hybrid sight"] },
+    { "item": "EOTech 553 holographic sight", "lookAlikes": ["EOTech EXPS3-0 holographic sight", "EOTech XPS3-0 holographic sight", "Vortex Razor AMG UH-1 holographic sight"] },
+    { "item": "Aimpoint CompM4 reflex sight", "lookAlikes": ["Aimpoint PRO reflex sight", "Aimpoint Micro T-1 reflex sight", "Aimpoint Micro H-2 reflex sight"] },
+    { "item": "Aimpoint PRO reflex sight", "lookAlikes": ["Aimpoint CompM4 reflex sight", "Aimpoint Micro T-1 reflex sight", "Aimpoint ACRO P-1 reflex sight"] },
+    { "item": "Trijicon RMR reflex sight", "lookAlikes": ["Trijicon SRO reflex sight", "Trijicon MRO reflex sight", "Walther MRS reflex sight"] },
+    { "item": "Walther MRS reflex sight", "lookAlikes": ["Trijicon MRO reflex sight", "Trijicon RMR reflex sight", "Burris FastFire 3 reflex sight"] },
+    { "item": "Valday PK-120 (1P87) reflex sight", "lookAlikes": ["Valday Krechet reflex sight", "BelOMO PK-06 reflex sight", "BelOMO PK-AA dovetail reflex sight"] },
+    {
+      "item": "Vortex Razor AMG UH-1 holographic sight",
+      "lookAlikes": ["EOTech EXPS3-0 holographic sight", "ELCAN Specter HCO holographic sight", "EOTech 553 holographic sight"]
+    },
+    {
+      "item": "Nightforce ATACR 7-35x56 34mm riflescope",
+      "lookAlikes": [
+        "Schmidt & Bender PM II 5-25x56 34mm riflescope", "Hensoldt FF 4-16x56 34mm riflescope",
+        "Leupold Mark 5HD 5-25x56mm 35mm riflescope"
+      ]
+    },
+    { "item": "Valday PS-320 1/6x scope", "lookAlikes": ["ELCAN SpecterDR 1x/4x scope", "SIG Sauer BRAVO4 4x30 scope", "Trijicon ACOG TA01NSN 4x32 scope"] },
+    {
+      "item": "ELCAN SpecterDR 1x/4x scope",
+      "lookAlikes": ["Valday PS-320 1/6x scope", "Trijicon ACOG TA01NSN 4x32 scope", "Leupold Mark 4 HAMR 4x24 DeltaPoint hybrid assault scope"]
+    },
+    {
+      "item": "L3Harris AN/PEQ-15 tactical device",
+      "lookAlikes": ["Insight AN/PEQ-2 tactical device", "L3Harris LA-5B/PEQ tactical device", "L3Harris NGAL tactical device"]
+    },
+    {
+      "item": "SureFire X400 Ultra tactical flashlight with laser",
+      "lookAlikes": ["SureFire XC1 tactical flashlight", "Glock GTL 21 tactical flashlight with laser", "Olight Baldr Pro tactical flashlight with laser"]
+    },
+    {
+      "item": "Zenit Klesch-2P flashlight with laser",
+      "lookAlikes": ["Zenit Klesch-2U tactical flashlight", "Zenit Klesch-2IKS IR illuminator with laser", "Zenit Perst-3 tactical device"]
+    },
+    {
+      "item": "Zenit Perst-3 tactical device",
+      "lookAlikes": ["Zenit Klesch-2P flashlight with laser", "Zenit Klesch-2U tactical flashlight", "Holosun LS321 Tactical device"]
+    }
+  ]
+}

@@ -27,7 +27,10 @@ internal static class ItemNameTypes
         "Injector", "Container", "Secure container"
     ];
 
-    /// <summary>Names that contain one of these (any case) are never used.</summary>
+    /// <summary>
+    /// Names with a word that starts with one of these (any case) are never used: "Rail", "Railed" and "Ring" count, but
+    /// "Springfield", "Earring", "Hearing" and "herring" do not (T53: a plain substring caught those).
+    /// </summary>
     public static readonly string[] DeniedNameParts = ["rail", "mount", "adapter", "picatinny", "cover", "plate", "ring", "panel"];
 
     private static readonly HashSet<string> AllowedSet = Build(Allowed);
@@ -36,9 +39,36 @@ internal static class ItemNameTypes
     public static bool IsAllowedType(string? type) =>
         !string.IsNullOrWhiteSpace(type) && AllowedSet.Contains(Key(type)) && !DeniedSet.Contains(Key(type));
 
-    public static bool IsDeniedName(string? name) =>
-        !string.IsNullOrWhiteSpace(name)
-        && DeniedNameParts.Any(part => name.Contains(part, StringComparison.OrdinalIgnoreCase));
+    public static bool IsDeniedName(string? name) => HasWordStartingWith(name, DeniedNameParts);
+
+    /// <summary>True when a word of the name starts with one of the parts (any case). A word starts after a non-letter.</summary>
+    public static bool HasWordStartingWith(string? name, IEnumerable<string> parts)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+
+        foreach (var part in parts)
+        {
+            if (string.IsNullOrWhiteSpace(part))
+            {
+                continue;
+            }
+
+            for (var index = name.IndexOf(part, StringComparison.OrdinalIgnoreCase);
+                 index >= 0;
+                 index = name.IndexOf(part, index + 1, StringComparison.OrdinalIgnoreCase))
+            {
+                if (index == 0 || !char.IsLetter(name[index - 1]))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>True when an item of this wiki type and name may be shown for "Name this item".</summary>
     public static bool IsAllowed(string? type, string? name) => IsAllowedType(type) && !IsDeniedName(name);
