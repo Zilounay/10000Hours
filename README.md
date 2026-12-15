@@ -189,6 +189,7 @@ To go back to Nitro (its entry point needs about 100,000 views a month):
    and refreshes it, as it did before T32; that code path is unchanged.
 2. Nitro hosts its own `ads.txt`: delete `web/public/ads.txt` and add `web/public/_redirects` with
    `/ads.txt https://api.nitropay.com/v1/ads-<id>.txt 301`.
+   Also rewrite the Ads section of `web/public/privacy.html`, which names Google AdSense.
 3. In Nitro's panel, turn its consent box on.
 4. Put back `<span data-ccpa-link="1"></span>` (Nitro's "Do Not Sell" element) at the end of the footer text in `web/public/index.html`, `web/public/game.html` and `web/public/privacy.html`. It is removed while AdSense is the network.
 

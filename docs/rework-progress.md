@@ -11,7 +11,7 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T6 · done · sonnet · web/public client; two tabs checked: same question, countdown, shared percentages
 - T7 · done · haiku · web.yml; deployed to 10000hours.meme (old Azure A record 51.12.73.245 deleted with Gil's OK); page and live vote checked
 - T8 · done · sonnet · README, catalog docs, Azure workflow removed, curl smoke checks passed; Gil: browser/phone checks + delete the Azure App Service
-- T10 · todo · Gil + coordinator · checked live in a browser: hour change, prefetch at minute 55, return after 75 s frozen, reveal without percentages. Left: Gil's two-device and phone lock checks; no scheduled "Rounds" run has started yet (05:17 UTC on 2026-12-14 was missed), check the 17:17 one
+- T10 · todo · Gil + coordinator · checked live in a browser: hour change, prefetch at minute 55, return after 75 s frozen, reveal without percentages. Left: Gil's two-device and phone lock checks; a scheduled "Rounds" run succeeded on 2026-12-14 22:42 UTC
 - T11 · done · sonnet · publishing safety: upload order, empty catalog, no backfill; 34 tests pass (live run green)
 - T12 · done · sonnet · WikiSkippedPages table + PageSkipRules; second sync offers 0 of the 54 pages; 177 tests
 - T13 · done · opus · ping after 30 s of silence, a dead connection is replaced within about 40 s, a reconnected player counts once, late alarms keep the votes; 109 web tests, tried through a silent proxy
@@ -42,8 +42,18 @@ Monetization part 2 (Nitro declined, AdSense now; coordinator may merge + deploy
 - T36 · done · haiku · robots.txt, /sitemap.xml from the Worker, descriptions, canonical and OpenGraph tags; 184 web tests; the preview image is only the 32 px favicon
 - T37 · done · haiku · privacy page for AdSense, analytics and the tip link, checked live; the analytics beacon is NOT in the live pages ([Gil])
 - T38 · done · haiku · tip link (plain PayPal link) in every footer and at the end of /about; 190 web tests
-- T39 · todo · opus · read-only review
-- T40 · todo · coordinator + Gil · release, AdSense review, consent message, ad unit
+- T39 · done · opus · no code bugs that block the release; Auto ads must be off before the slot goes live ([Gil]); medium: licence wording with the archive, Worker quota against scrapers
+- T40 · step 1 done, rest [Gil] · coordinator · released and checked live 2026-12-15 (pages, /ads.txt, /privacy, /sitemap.xml, a vote at the reveal, archive 404 for the running hour); ads stay off. Steps below
+
+[Gil] steps for T40, in this order:
+1. AdSense: Sites, add 10000hours.meme, verify (meta tag), Request review.
+2. AdSense: Privacy and messaging, publish the European regulations message.
+3. AdSense: Ads, By site, turn Auto ads and overlay formats OFF for 10000hours.meme (the script would add its own rails and pop-ups).
+4. After approval: create a 300x600 display ad unit and give the coordinator its data-ad-slot number.
+5. Search Console: add the domain and submit /sitemap.xml.
+6. Never click your own ads.
+
+Also [Gil]: the analytics beacon is not in the live pages (check Web Analytics in Cloudflare, or give the site token); decide on the "CC BY-SA" footer line (the wiki says CC BY-NC-SA); add a Cloudflare rate-limiting rule on /questions* (it shares the Worker quota with voting).
 
 Release (2026-12-14): the full review is done, main is pushed, "Web" and "Rounds" are green. The hours from 09:00 UTC that day were replaced by hand with the new questions (allowed by Gil, see "Key rules").
 
