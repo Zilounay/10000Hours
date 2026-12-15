@@ -639,7 +639,7 @@ a.game-button:focus-visible {
 }
 
 .ad-rail::before {
-  content: "Advertisement";
+  content: "Advertisements";
   position: absolute;
   bottom: 100%;
   left: 0;
@@ -700,5 +700,12 @@ a.game-button:focus-visible {
 
   .ad-demo-large {
     display: inline;
+  }
+}
+
+/* A 300 px ad that was loaded in a wide window does not fit the 160 px rail: never show it cut off. */
+@media not all and (min-width: 1705px) {
+  .ad-rail[data-wide] {
+    display: none;
   }
 }
