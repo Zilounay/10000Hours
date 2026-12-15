@@ -82,6 +82,44 @@ public sealed class ItemNameQuestionTests
         Assert.Contains(candidates.Subjects, subject => !subject.IsCurated);
     }
 
+    [Theory]
+    [InlineData("Alyonka chocolate bar")]
+    [InlineData("Bottle of Dan Jackiel whiskey")]
+    [InlineData("Bottle of OLOLO Multivitamins")]
+    [InlineData("Can of Majaica coffee beans")]
+    [InlineData("Clin window cleaner")]
+    [InlineData("Crickent lighter")]
+    [InlineData("FireKlean gun lube")]
+    [InlineData("LVNDMARK's rat poison")]
+    [InlineData("Malboro Cigarettes")]
+    [InlineData("Ortodontox toothpaste")]
+    [InlineData("PAID AntiRoach spray")]
+    [InlineData("Press pass (issued for NoiceGuy)")]
+    [InlineData("Schaman shampoo")]
+    [InlineData("Shustrilo sealing foam")]
+    [InlineData("Slickers chocolate bar")]
+    [InlineData("Tube of Poxeram cold welding")]
+    [InlineData("Ultralink satellite communication module")]
+    [InlineData("Wilston cigarettes")]
+    [InlineData("Apollo Soyuz cigarettes")]
+    [InlineData("BakeEzy cook book")]
+    [InlineData("42 Signature Blend English Tea")]
+    [InlineData("Pack of Tarker dried meat")]
+    [InlineData("TerraGroup \"Blue Folders\" materials")]
+    [InlineData("Burris FastFire 3 reflex sight")]
+    [InlineData("Leupold DeltaPoint Reflex Sight")]
+    [InlineData("Steiner LAS/TAC 2 tactical flashlight")]
+    [InlineData("Daniel Defense WAVE QD sound suppressor")]
+    public void On_the_real_catalog_an_item_whose_picture_prints_its_name_is_never_asked(string name)
+    {
+        var catalog = RealCatalog.Value;
+        Assert.Contains(catalog.Items, item => item.Name == name);
+        var key = ItemNameCandidates.Normalize(name);
+        Assert.DoesNotContain(
+            Build(catalog, RealList()).Subjects,
+            subject => ItemNameCandidates.Normalize(subject.Item.Name) == key || ItemNameCandidates.Normalize(subject.Label) == key);
+    }
+
     [Fact]
     public void On_the_real_catalog_a_wrong_spelling_is_never_a_real_name_and_a_look_alike_always_is()
     {
