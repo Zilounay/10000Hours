@@ -9,7 +9,7 @@ namespace TenThousandHours.Questions.Sources;
 /// Only crafts everybody can do are asked about: no quest items, no edition-only crafts, no fractional counts, no
 /// crafts without inputs. The catalog keeps every craft (<see cref="QuestionCatalog.Crafts"/>); the "other recipes of
 /// this product" checks look at all of them, also at the ones that are never asked.
-/// T50 adds the "craft-into" kind (with invalid crafts) in <see cref="CreateGroups"/>; every kind here is a method of its
+/// T50 adds the "craft-into" kind, with invalid crafts (<see cref="InvalidCrafts"/>); every kind here is a method of its
 /// own and only shares <see cref="CraftContext"/>.
 /// </summary>
 internal sealed partial class CraftSource : IQuestionSource
@@ -24,15 +24,15 @@ internal sealed partial class CraftSource : IQuestionSource
     public IReadOnlyList<QuestionGroup> CreateGroups(QuestionCatalog catalog)
     {
         var context = new CraftContext(catalog);
+        var invalid = new InvalidCrafts(context.All, context.Items);
         return context.Stations
             .Select(station => new QuestionGroup(
                 station.Name,
                 [
                     Ingredient(context, station),
                     IngredientCount(context, station),
-                    CraftTime(context, station)
-                    // T50: add CraftInto(context, station) here. It needs context.All (every craft of the feed)
-                    // and each craft's FeedItemId; nothing in this file depends on the order of the kinds.
+                    CraftTime(context, station),
+                    CraftInto(context, station, invalid)
                 ]))
             .ToArray();
     }
@@ -298,5 +298,81 @@ internal sealed partial class CraftSource : IQuestionSource
         }
 
         return string.Join(' ', parts);
+    }
+
+    // ---- craft-into (T50) -----------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// "What do these components craft into at the Workbench?" with the recipe shown. Subjects are crafts whose items
+    /// no other craft of the feed has, so the recipe gives one product. A quarter of the turns
+    /// (<see cref="InvalidCrafts.InvalidShare"/>) show the recipe with one change; then "This is not a valid craft" is
+    /// right and the real product is the trap. That answer is always the last one.
+    /// </summary>
+    private static QuestionKind CraftInto(CraftContext context, Station station, InvalidCrafts invalid)
+    {
+        var subjects = station.Crafts
+            .Where(craft => craft.Items.Count <= QuizQuestionGenerator.MaxRecipeParts && invalid.IsUnique(craft))
+            .ToArray();
+        var products = station.Crafts.Select(context.Product).DistinctBy(item => item.PageId).ToArray();
+
+        return QuestionKind.Create(
+            "craft-into",
+            subjects,
+            craft => craft.Id,
+            (craft, random) =>
+            {
+                var product = context.Product(craft);
+                var changed = random.NextDouble() < InvalidCrafts.InvalidShare ? invalid.Create(craft, random) : null;
+                var shown = changed?.Items ?? craft.Items;
+                var candidates = CraftIntoDistractors(context, station, product, shown, products, random);
+                if (AnswerPicker.Fill([product], [candidates, candidates], item => item) is not { } wrong)
+                {
+                    return null;
+                }
+
+                var answers = wrong
+                    .Select(item => new AnswerOption(new QuizAnswerOption(item.Name, item.ImagePageId), false))
+                    .Prepend(new AnswerOption(new QuizAnswerOption(product.Name, product.ImagePageId), changed is null))
+                    .Append(new AnswerOption(new QuizAnswerOption(InvalidCrafts.NotValidLabel, null, changed?.Detail), changed is not null))
+                    .ToList();
+                var recipe = shown
+                    .Select(part => (Part: part, Item: context.Items[part.PageId!.Value]))
+                    .Select(entry => new RecipePart(entry.Item.Name, Whole(entry.Part.Count), entry.Item.ImagePageId, entry.Part.Tool))
+                    .ToArray();
+                return QuestionAnswers.CreateWithLastFixed(
+                    $"What do these components craft into at the {station.Name}?",
+                    answers,
+                    random) with { Recipe = recipe };
+            },
+            craft => context.Product(craft));
+    }
+
+    /// <summary>
+    /// Products of other crafts at the station that are not in the shown recipe: first the ones of the product's type,
+    /// then the ones whose recipe shares an item with the shown one, then the rest, each part shuffled.
+    /// <see cref="AnswerPicker"/> takes the first that fit.
+    /// </summary>
+    private static QuizItem[] CraftIntoDistractors(
+        CraftContext context,
+        Station station,
+        QuizItem product,
+        IReadOnlyList<RecipeItem> shown,
+        IReadOnlyList<QuizItem> products,
+        Random random)
+    {
+        var shownPages = shown.Select(item => item.PageId).ToHashSet();
+        var sharing = station.Crafts
+            .Where(other => other.Items.Any(item => shownPages.Contains(item.PageId)))
+            .Select(other => other.Product.PageId)
+            .ToHashSet();
+        // An item of the recipe is no answer: a craft does not give one of its own inputs, so it would be easy to rule out.
+        var others = products.Where(item => item.PageId != product.PageId && !shownPages.Contains(item.PageId)).ToArray();
+        var sameType = others.Where(item => item.Type == product.Type).ToList();
+        var related = others.Where(item => item.Type != product.Type && sharing.Contains(item.PageId)).ToList();
+        var rest = others.Where(item => item.Type != product.Type && !sharing.Contains(item.PageId)).ToList();
+        QuestionAnswers.Shuffle(sameType, random);
+        QuestionAnswers.Shuffle(related, random);
+        QuestionAnswers.Shuffle(rest, random);
+        return [.. sameType, .. related, .. rest];
     }
 }
