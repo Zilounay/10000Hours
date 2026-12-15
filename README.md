@@ -187,8 +187,8 @@ To go back to Nitro (its entry point needs about 100,000 views a month):
 
 1. Set `AD_NETWORK = "nitro"` and `NITRO_SITE_ID` in `web/public/ads.js`. Nitro mode puts a placement on each side
    and refreshes it, as it did before T32; that code path is unchanged.
-2. Add Nitro's line to `web/public/ads.txt`, on its own line, keeping the AdSense line. Do not use a redirect there:
-   the static file would take precedence.
+2. Nitro hosts its own `ads.txt`: delete `web/public/ads.txt` and add `web/public/_redirects` with
+   `/ads.txt https://api.nitropay.com/v1/ads-<id>.txt 301`.
 3. In Nitro's panel, turn its consent box on.
 
 ## Credits
