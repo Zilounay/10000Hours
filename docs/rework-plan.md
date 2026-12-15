@@ -654,3 +654,94 @@ From Gil's third round of feedback (2026-12-14). The rules are in "Question word
 
 - Tests for the logic of `ads.js` (off without an ID, the placements and their options, demo mode loads nothing external).
 - **Done when:** `npm test` passes; on `wrangler dev`, `/game` looks the same as before and requests nothing from Nitro, and `/game?ads=demo` is right at 1366, 1440, 1920 and 2560 px wide and at phone width, with no overlap and no horizontal scrollbar.
+
+## Monetization, part 2 — AdSense, content for the review, tip link (T32–T40)
+
+Decided by Gil, 2026-12-15:
+
+- **Nitro declined the site** (its entry point is about 100,000 views a month). **AdSense is the network for now**; apply to Nitro again once traffic gets there. Keep the Nitro code path from T31: switching back must be a one-constant change.
+- AdSense publisher ID: `pub-3560915501153590` (public; it is in ads.txt anyway).
+- **The coordinator may merge to `main` and deploy** for these tickets, without asking. Merge only when the build and tests are green. After every deploy, check the live site: home, `/game` (a vote shows up at the reveal), `/privacy`, `/ads.txt`. If anything is broken, revert the merge at once, then report.
+- Analytics: **Cloudflare Web Analytics, "Automatic Setup"** is already on for 10000hours.meme (Gil). It is cookieless, so it needs no consent.
+
+**AdSense rules that change T31** (Google's policy pages, checked 2026-12-15):
+- Sticky ads are allowed only up to 300 px wide, and **only one sticky ad may be visible at a time. Mirrored units on both sides are not allowed.**
+- **No automatic refresh** of any ad, for any reason.
+- An ad may be labelled only "Advertisements" or "Sponsored Links".
+- Never encourage clicks, and never place ads near buttons or controls.
+
+### T32 — AdSense mode in ads.js (model: Sonnet)
+
+- Add the constants `AD_NETWORK` (`"adsense"` | `"nitro"`), `ADSENSE_CLIENT = "ca-pub-3560915501153590"` and `ADSENSE_SLOT = ""`. Ads stay **off** while the constant of the chosen network is empty (`ADSENSE_SLOT` for AdSense), exactly as T31 does for Nitro: no script, no request, no visible space.
+- AdSense mode, when `ADSENSE_SLOT` is set: one rail only, on the **right**. The left rail stays empty and invisible. Same breakpoints, the same 150 px from the game column, and the same reserved size (160x600, or 300x600 from 1705 px). Load `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-…` once, async and after the first paint, then push one `<ins class="adsbygoogle">` with a fixed size. **No refresh**: one ad per page load. It must not depend on the rounds. Change the label to "Advertisements".
+- Demo mode (`?ads=demo`) shows the AdSense layout when `AD_NETWORK` is `"adsense"`.
+- Tests: off without a slot; AdSense mode makes one placement and never two; demo loads nothing external; Nitro mode is unchanged.
+- **Done when:** `npm test` passes, and on `wrangler dev`, `/game?ads=demo` is right at 1366, 1440, 1920, 2560 px and phone width.
+
+### T33 — ads.txt and site verification (model: Haiku, after T32)
+
+- `web/public/ads.txt`, a static file with the single line: `google.com, pub-3560915501153590, DIRECT, f08c47fec0942fa0`. It must not be a redirect.
+- In the `<head>` of every HTML page (including the pages from T34–T35): `<meta name="google-adsense-account" content="ca-pub-3560915501153590">`. This verifies the site **without loading any Google script**.
+- Update the README "Ads" section: AdSense is now the network, how to turn it on (`ADSENSE_SLOT`), and how to go back to Nitro.
+- **Done when:** after the deploy, `curl -i https://10000hours.meme/ads.txt` returns 200, `text/plain` and the line above, and the meta tag is in the live HTML of every page.
+
+### T34 — Pages with real text: how to play, about, FAQ (model: Sonnet)
+
+The AdSense review rejects pages with almost no text, and `/game` is filled in by JavaScript. Add static pages in `web/public` so the review (and search engines) find original text:
+
+- `/how-to-play`: rounds (20 s: 15 s question, 5 s reveal), everyone gets the same question at the same time, score and streak, the reveal with live percentages, new questions every hour, the question categories (T21) with an example of each, and the report button.
+- `/about`: what the site is, who makes it (Gil: a Tarkov player and dev, no surname), where the data comes from (wiki, tarkov.dev, with the licence line from the footer), not affiliated with Battlestate Games, the planned WoW game.
+- `/faq`: 8–12 real questions (why a question was wrong or outdated → Report, why percentages vary, when questions change, does it cost anything, ads and privacy, how to suggest an idea).
+- The home page gets a short paragraph (2–3 sentences) under the title saying what the game is, and links to these pages. Every footer links How to play · About · FAQ · Privacy.
+- Same look as the site (app.css), plain English, only true statements: check each against the code and docs. No "click the ads" or "support us" wording anywhere.
+- **Done when:** each page has 300+ words of original text, works without JavaScript and links back home; `npm test` passes.
+
+### T35 — Past questions archive (model: Sonnet, effort high, after T34)
+
+The biggest gain for the review and for search traffic: each past hour becomes a real page.
+
+- The Worker renders `/questions` (the last 7 days of **ended** hours, newest first, grouped by day) and `/questions/{yyyyMMddHH}` (all the rounds of that hour: the time, category, question text, `itemName`, the answers with the right one marked, and the reveal detail). Read the hour files from `DATA_ORIGIN`. Add `/questions*` to `run_worker_first`.
+- **Never show an hour that hasn't ended** (the current one or a future one): return 404. It would spoil live rounds.
+- Server-rendered HTML only (no client JS needed). Images lazy-load from the data origin with `alt` text. A unique `<title>` and meta description per page. Cache the response (`s-maxage`, at least 1 day for an ended hour). Respect the Workers Free budget (see "Budget"): one R2 fetch per page and no Durable Object calls.
+- A "Past questions" link in every footer and on the game page under the game.
+- Tests: the 404 for the current or a future hour, the render of a sample hour file, a missing file → 404.
+- **Done when:** tests pass; `curl` of an ended hour on `wrangler dev` shows the question text in the raw HTML; the current hour gives 404.
+
+### T36 — SEO basics (model: Haiku, after T35)
+
+- `robots.txt` (allow all, link to the sitemap) and `/sitemap.xml` (static pages plus the archive hours of the last 7 days, generated by the Worker).
+- A `<title>`, meta description and canonical link on every page. OpenGraph and Twitter card tags (title, description, `og:image` = an existing site image) on the home, game and how-to-play pages, so a shared link shows a preview.
+- **Done when:** the sitemap validates and lists every public page; `npm test` passes.
+
+### T37 — Privacy page and analytics check (model: Haiku, after T32–T36)
+
+- `/privacy`: ads now come from **Google AdSense** and its partners (cookies). Visitors in the EU/UK see Google's consent message first. Link to Google's "How Google uses information from sites that use our services". Keep a short line that Nitro may be used later. Add **Cloudflare Web Analytics** (cookieless, counts visits without identifying anyone) and the **PayPal tip link** (an external PayPal page: nothing is shared before you click). Keep everything else that is true.
+- Remove `<span data-ccpa-link="1">` (a Nitro-only element) while the network is AdSense. Put it back in the Nitro switch steps of the README.
+- Check that the analytics beacon (`static.cloudflareinsights.com/beacon.min.js`) is in the **live** HTML of each page. If it isn't, report it as a [Gil] step (Gil gets the site token; the snippet then goes in every page).
+- **Done when:** every statement on the privacy page matches the code, and the beacon check is reported.
+
+### T38 — Playful tip link (model: Haiku)
+
+Same spirit as Yeetle's README ("buy me a coffee on PayPal"), never "DONATE" or "Support us".
+
+- Link: `https://www.paypal.com/ncp/payment/WZ79TNCZDBWEY` as a **plain link** (`target="_blank" rel="noopener"`). **Do not use PayPal's JS button (the SDK).** It would load PayPal scripts and cookies on every page (consent and speed) and isn't needed.
+- Text, in Tarkov flavour: **"Toss the dev a few roubles ☕"** (Gil may swap it for "Buy the dev a Hot Rod ⚡" or "Fund my next 10,000 hours"). In every footer, plus one line at the end of `/about`.
+- Never next to the answer buttons or an ad, never a pop-up, never in the game panel.
+- **Done when:** the link is in every footer and works on a phone, with no layout shift.
+
+### T39 — Monetization review (model: Opus)
+
+A **read-only** review of everything T32–T38 changed. Use `ticket-opus` with this section as its ticket, but don't let it edit or commit. It reports findings in 15 lines or fewer, ranked by severity with file:line:
+- the AdSense rules above (one sticky ad, no refresh, label, distance from controls, no click wording);
+- no spoilers in the archive; the Workers Free budget; every statement on the privacy page against the code.
+
+The coordinator fixes high-severity findings (as small tickets on a Sonnet agent) before the release.
+
+### T40 — Release and AdSense review (coordinator + [Gil])
+
+1. Coordinator: merge and deploy, run the live checks above, and record the results in `docs/rework-progress.md`.
+2. **[Gil]** AdSense → Sites → add `10000hours.meme` → verify (meta tag) → **Request review**.
+3. **[Gil]** AdSense → Privacy & messaging → **European regulations message**: create and publish it (Google's own consent box, free).
+4. **[Gil]** AdSense → Ads → By ad unit → **Display ad**, fixed size 300x600 → give the coordinator the `data-ad-slot` number. Coordinator: set `ADSENSE_SLOT`, deploy, check one real ad at 1920 px. *Only after Google approves the site.*
+5. **[Gil]** Search Console: add the domain (DNS TXT in Cloudflare) and submit `/sitemap.xml`.
+6. **[Gil] Never click your own ads, and don't ask anyone to.** That is the fastest way to lose the account.

@@ -34,6 +34,17 @@ The coordinator updates this file after every ticket. Format: ticket · status (
 - T30 · done · coordinator · a dead tile link falls back to the wiki icon or 3D render; items with only a 3D render stay in the questions (Gil)
 - T31 · done, ads still off · sonnet + coordinator · side ads (Nitro), `/privacy`, `/game?ads=demo`; 119 web tests. Gil accepts the wiki licence risk. Left: Gil's Nitro account, then the site ID, `_redirects` for ads.txt and a live check
 
+Monetization part 2 (Nitro declined, AdSense now; coordinator may merge + deploy, see the plan):
+- T32 · todo · sonnet · AdSense mode in ads.js, one right rail, no refresh
+- T33 · todo · haiku · ads.txt + verification meta
+- T34 · todo · sonnet · how to play, about, FAQ pages
+- T35 · todo · sonnet (high) · past questions archive
+- T36 · todo · haiku · robots, sitemap, meta, OpenGraph
+- T37 · todo · haiku · privacy page + analytics check
+- T38 · todo · haiku · tip link
+- T39 · todo · opus · read-only review
+- T40 · todo · coordinator + Gil · release, AdSense review, consent message, ad unit
+
 Release (2026-12-14): the full review is done, main is pushed, "Web" and "Rounds" are green. The hours from 09:00 UTC that day were replaced by hand with the new questions (allowed by Gil, see "Key rules").
 
 Next: Gil corrects the item tiers (popularity-overrides.json) and does the phone checks of T10.
