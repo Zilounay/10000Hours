@@ -14,13 +14,28 @@ internal sealed class QuestionRotation
 
     private readonly IReadOnlyList<QuestionGroup> _groups;
 
+    // Per group: the kind (index, occurrence within one cycle) of each turn of a cycle. Weight 1 everywhere gives the
+    // plain kind-by-kind rotation.
+    private readonly IReadOnlyList<(int Kind, int Occurrence)[]> _slots;
+
     public QuestionRotation(IQuestionSource source, QuestionCatalog catalog)
     {
         _groups = source.CreateGroups(catalog)
             .Select(group => group with { Kinds = group.Kinds.Where(kind => kind.PoolSize > 0).ToArray() })
             .Where(group => group.Kinds.Count > 0)
             .ToArray();
+        _slots = _groups.Select(group => Slots(group.Kinds)).ToArray();
     }
+
+    // Spreads each kind's turns evenly over the cycle; ties go to the earlier kind.
+    private static (int Kind, int Occurrence)[] Slots(IReadOnlyList<QuestionKind> kinds) =>
+        kinds
+            .SelectMany((kind, index) => Enumerable.Range(0, kind.Weight)
+                .Select(occurrence => (Kind: index, Occurrence: occurrence, Position: (occurrence + 0.5) / kind.Weight)))
+            .OrderBy(slot => slot.Position)
+            .ThenBy(slot => slot.Kind)
+            .Select(slot => (slot.Kind, slot.Occurrence))
+            .ToArray();
 
     /// <param name="turn">How often the category was scheduled before this round.</param>
     /// <param name="isFallback">
@@ -43,9 +58,10 @@ internal sealed class QuestionRotation
         var groupIndex = (int)(turn % _groups.Count);
         var groupTurn = turn / _groups.Count;
         var kinds = _groups[groupIndex].Kinds;
-        // Each group starts at another kind, so neighbouring turns differ in kind too.
-        var kindIndex = (int)((groupTurn + groupIndex) % kinds.Count);
-        var step = groupTurn / kinds.Count;
+        var slots = _slots[groupIndex];
+        // Each group starts at another slot, so neighbouring turns differ in kind too.
+        var (kindIndex, occurrence) = slots[(int)((groupTurn + groupIndex) % slots.Length)];
+        var step = groupTurn / slots.Length * kinds[kindIndex].Weight + occurrence;
 
         var question = Ask(kinds, kindIndex, step, isFallback ? 1 : 0, random, accept);
         if (question is not null)
