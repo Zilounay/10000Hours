@@ -59,3 +59,22 @@ Also [Gil]: the analytics beacon is not in the live pages (check Web Analytics i
 Release (2026-12-14): the full review is done, main is pushed, "Web" and "Rounds" are green. The hours from 09:00 UTC that day were replaced by hand with the new questions (allowed by Gil, see "Key rules").
 
 Next: T41 (2026-12-16). Also: Gil corrects the item tiers (popularity-overrides.json) and does the phone checks of T10.
+
+Questions batch (hideout, crafts, barters, trader levels, Name this item, weights page), plan in `docs/plan-hideout-barters.md`, approved by Gil 2026-12-15 (no boss questions, no money requirement). The main session coordinates; agents run in git worktrees:
+- Site: game page banner "10000Hours.meme", "Choose a game" moved to the bottom, no "How to play" in the /game footer · done · coordinator · 190 web tests
+- T42 · todo · sonnet (high) · feed data tables, sync, typed catalog
+- T43 · todo · opus · recipe and picture keys in the hour file
+- T44 · todo · sonnet · show recipes in the game and the archive
+- T45 · todo · haiku · five new categories as stubs at weight 0
+- T46 · todo · sonnet · clean item pictures
+- T47 · todo · sonnet · hideout build questions
+- T48 · todo · sonnet · trader level questions (reputation, player level)
+- T49 · todo · sonnet · craft ingredient, count, time
+- T50 · todo · opus · craft-into with invalid crafts
+- T51 · todo · sonnet (high) · barters
+- T52 · removed (no boss questions)
+- T53 · todo · opus · Name this item
+- T54 · todo · haiku · new weights (sum 48)
+- T55 · todo · haiku · docs/catalog-data.md
+- T57 · todo · sonnet · "Questions Weights" page and footer link
+- T56 · todo · opus · final verification, then release (web first)

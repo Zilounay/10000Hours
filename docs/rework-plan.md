@@ -124,6 +124,8 @@ per visitor, 40 a day in total), 502 GitHub failed, 503 no token. Plain text onl
 
 ## Tickets
 
+Questions batch T42–T57 (hideout, crafts, barters, trader levels, "Name this item", weights page): see `docs/plan-hideout-barters.md`.
+
 Order: T0 can run in parallel with everything else. Then T1 → T2 → T3 → T4, and T5 → T6 → T7, and finally T8. T5 and T6 can start once T3 can produce local sample files.
 
 ### T0 — Cloudflare & GitHub setup (coordinator does it, with a few [Gil] steps)
