@@ -115,7 +115,7 @@ public sealed class QuestionCategoryTests : IAsyncLifetime
     [Fact]
     public void The_mix_follows_the_weights()
     {
-        var cycles = _questions.Count / 34.0;
+        var cycles = _questions.Count / 48.0;
         foreach (var (category, weight) in TestCatalog.PlanWeights)
         {
             var expected = weight * cycles;
