@@ -4,7 +4,7 @@ import { absoluteUrl } from "./site";
 // /sitemap.xml (T36): the public pages and the past-question hours of the last 7 days. The hours come from
 // endedHours(), so a running or future hour is never listed.
 
-export const STATIC_PAGES: readonly string[] = ["/", "/game", "/how-to-play", "/about", "/faq", "/privacy", "/questions"];
+export const STATIC_PAGES: readonly string[] = ["/", "/game", "/how-to-play", "/about", "/faq", "/privacy", "/weights", "/questions"];
 
 export function sitemapXml(nowMs: number): string {
   const paths = [...STATIC_PAGES, ...endedHours(nowMs).map((start) => `/questions/${hourKey(start)}`)];
