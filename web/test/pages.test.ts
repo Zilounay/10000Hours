@@ -21,6 +21,6 @@ describe("text pages", () => {
   it.each(Object.entries(allPages))("%s has the AdSense meta tag and the footer links", (_, html) => {
     expect(html).toContain('<meta name="google-adsense-account" content="ca-pub-3560915501153590">');
     const footer = /<footer[\s\S]*<\/footer>/.exec(html)![0];
-    for (const path of ["/how-to-play", "/about", "/faq", "/privacy"]) expect(footer).toContain(`href="${path}"`);
+    for (const path of ["/how-to-play", "/questions", "/about", "/faq", "/privacy"]) expect(footer).toContain(`href="${path}"`);
   });
 });

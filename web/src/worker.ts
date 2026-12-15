@@ -1,3 +1,4 @@
+import { handleArchive, isArchivePath } from "./archive";
 import { handleReport } from "./report";
 
 export { GameRoom } from "./game-room";
@@ -17,11 +18,12 @@ export function isAllowedOrigin(origin: string | null, requestUrl: URL): boolean
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/report") {
       return handleReport(request, env, (origin) => isAllowedOrigin(origin, url));
     }
+    if (isArchivePath(url.pathname)) return handleArchive(request, env, ctx);
     const match = WS_PATH.exec(url.pathname);
     if (match === null) return env.ASSETS.fetch(request);
 
