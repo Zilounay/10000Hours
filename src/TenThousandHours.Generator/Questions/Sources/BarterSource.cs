@@ -99,26 +99,49 @@ internal sealed class BarterSource : IQuestionSource
         var correctLabel = subject.RecipeText;
         var real = index.RecipesOf(trader, subject.Offer.PageId);
 
-        // Two real barters of other items at this trader, with as many input kinds.
+        // Another real barter of another item at this trader, with as many input kinds and none of the right
+        // recipe's items. It gets a count-changed twin like the right recipe does: two pairs of answers, so the
+        // right answer is not the only one that repeats an item.
         var wrong = index.CostCandidates(trader)
             .Where(entry => entry.Inputs.Count == correct.Count
                 && entry.Offer.VariantKey != subject.Offer.VariantKey
                 && !real.Contains(entry.InputKey)
-                && entry.RecipeText != correctLabel)
+                && entry.RecipeText != correctLabel
+                && !entry.Inputs.Any(input => correct.Any(own => own.Item.PageId == input.Item.PageId)))
             .DistinctBy(entry => entry.RecipeText)
             .ToList();
         QuestionAnswers.Shuffle(wrong, random);
-        if (wrong.Count < 2)
+
+        // The right recipe with one count changed. It must be no recipe of this item at this trader.
+        var taken = new HashSet<string>(StringComparer.Ordinal) { correctLabel };
+        var changed = ChangeOneCount(correct, real, taken, random);
+        if (changed is null)
         {
             return null;
         }
 
-        var picked = wrong.Take(2).ToArray();
+        taken.Add(RecipeLabel(changed));
+        BarterEntry? other = null;
+        List<(QuizItem Item, int Count)>? otherChanged = null;
+        foreach (var candidate in wrong)
+        {
+            if (taken.Contains(candidate.RecipeText))
+            {
+                continue;
+            }
 
-        // The right recipe with one count changed. It must be no recipe of this item at this trader.
-        var taken = picked.Select(entry => entry.RecipeText).Append(correctLabel).ToHashSet(StringComparer.Ordinal);
-        var changed = ChangeOneCount(correct, real, taken, random);
-        if (changed is null)
+            // Its twin is no real recipe of the right item, nor of the item it is built from.
+            var forbidden = index.RecipesOf(trader, candidate.Offer.PageId).Concat(real).ToHashSet(StringComparer.Ordinal);
+            var twinTaken = taken.Append(candidate.RecipeText).ToHashSet(StringComparer.Ordinal);
+            otherChanged = ChangeOneCount(candidate.Inputs, forbidden, twinTaken, random);
+            if (otherChanged is not null)
+            {
+                other = candidate;
+                break;
+            }
+        }
+
+        if (other is null || otherChanged is null)
         {
             return null;
         }
@@ -127,8 +150,8 @@ internal sealed class BarterSource : IQuestionSource
         {
             (correctLabel, correct, true),
             (RecipeLabel(changed), changed, false),
-            (picked[0].RecipeText, picked[0].Inputs, false),
-            (picked[1].RecipeText, picked[1].Inputs, false)
+            (other.RecipeText, other.Inputs, false),
+            (RecipeLabel(otherChanged), otherChanged, false)
         };
         var answers = recipes
             .Select(recipe => new AnswerOption(
