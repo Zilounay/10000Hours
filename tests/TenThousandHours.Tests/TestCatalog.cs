@@ -14,7 +14,8 @@ internal sealed class TestCatalog : IDbContextFactory<CatalogDbContext>, IAsyncD
     {
         ["ammo"] = 5, ["parts"] = 5, ["quests"] = 3, ["armor"] = 3, ["trader-buys"] = 3, ["trader-sells"] = 3,
         ["slots"] = 2, ["weapons"] = 2, ["caliber"] = 2, ["supplies"] = 2, ["ammo-other"] = 2, ["weight"] = 1,
-        ["loot-xp"] = 1, ["parts-other"] = 0
+        ["loot-xp"] = 1, ["parts-other"] = 0,
+        ["hideout"] = 0, ["crafts"] = 0, ["barters"] = 0, ["trader-levels"] = 0, ["item-names"] = 0
     };
 
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"tth-catalog-{Guid.NewGuid():N}.db");

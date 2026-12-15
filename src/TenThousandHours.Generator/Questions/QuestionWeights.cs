@@ -11,14 +11,16 @@ public sealed class QuestionWeights
     public static readonly IReadOnlyList<string> Categories =
     [
         "ammo", "parts", "quests", "armor", "trader-buys", "trader-sells", "slots", "weapons", "caliber",
-        "supplies", "ammo-other", "weight", "loot-xp", "parts-other"
+        "supplies", "ammo-other", "weight", "loot-xp", "parts-other",
+        "hideout", "crafts", "barters", "trader-levels", "item-names"
     ];
 
     /// <summary>Categories that feel alike, so they are kept apart from each other as well.</summary>
     public static readonly IReadOnlyList<IReadOnlyList<string>> Families =
     [
         ["ammo", "ammo-other"],
-        ["trader-buys", "trader-sells"]
+        ["hideout", "crafts", "barters"],
+        ["trader-buys", "trader-sells", "trader-levels"]
     ];
 
     private readonly Dictionary<string, int> _weights;

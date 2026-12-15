@@ -20,6 +20,11 @@ public static class QuestionSources
         new AmmoOtherSource(),
         new WeightSource(),
         new LootXpSource(),
-        new PartsOtherSource()
+        new PartsOtherSource(),
+        new HideoutSource(),
+        new CraftSource(),
+        new BarterSource(),
+        new TraderLevelSource(),
+        new ItemNameSource()
     ];
 }
