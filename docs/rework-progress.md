@@ -69,9 +69,9 @@ Questions batch (hideout, crafts, barters, trader levels, Name this item, weight
 - T46 · done · sonnet · clean item pictures: 882 files, 85 MB on a DB copy, 477 tests; the next real `sync`/`images` downloads about 85 MB; name patterns are substrings ("ring" hits "Spring") - T53 to decide
 - T47 · done · sonnet · hideout build questions (count, money, trader/skill requirement); 12 samples checked against the raw feed; dollar and euro costs never asked (too few values)
 - T48 · done · sonnet (low) · trader level questions (reputation, player level), 21 subjects each; 455 tests; samples not compared row by row with the raw feed
-- T49 · todo · sonnet · craft ingredient, count, time
-- T50 · todo · opus · craft-into with invalid crafts
-- T51 · todo · sonnet (high) · barters
+- T49 · done · sonnet · craft ingredient, ingredient-count, craft-time (per station); 14 samples checked against the raw feed; durations keep seconds when not whole minutes; 511 tests
+- T50 · done · opus · craft-into with invalid crafts (1 in 4, "This is not a valid craft" always answer 4); 8,241 invalid recipes brute-forced against all 214 crafts, none real; 544 tests; open: a few name leaks (Icebreaker model kit), no Intelligence Center group (under 15 usable crafts)
+- T51 · done · sonnet (high) · barter-gives (recipe in question) and barter-costs, one group per trader; 60 samples checked against the raw feed; 530 tests; Skier (41 barters) comes up as often as Mechanic, see T56
 - T52 · removed (no boss questions)
 - T53 · todo · opus · Name this item
 - T54 · todo · haiku · new weights (sum 48)
