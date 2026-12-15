@@ -311,7 +311,9 @@ internal sealed partial class CraftSource : IQuestionSource
     private static QuestionKind CraftInto(CraftContext context, Station station, InvalidCrafts invalid)
     {
         var subjects = station.Crafts
-            .Where(craft => craft.Items.Count <= QuizQuestionGenerator.MaxRecipeParts && invalid.IsUnique(craft))
+            .Where(craft => craft.Items.Count <= QuizQuestionGenerator.MaxRecipeParts
+                && invalid.IsUnique(craft)
+                && !HasProductAsInput(context, craft))
             .ToArray();
         var products = station.Crafts.Select(context.Product).DistinctBy(item => item.PageId).ToArray();
 
@@ -347,6 +349,14 @@ internal sealed partial class CraftSource : IQuestionSource
             craft => context.Product(craft));
     }
 
+    /// <summary>The product (or a colour variant of it) is also an input or tool: a refill or repair craft shows its answer.</summary>
+    private static bool HasProductAsInput(CraftContext context, QuizCraft craft)
+    {
+        var product = context.Product(craft);
+        return craft.Items.Any(item => item.PageId == product.PageId
+            || (item.PageId is { } page && context.Items.TryGetValue(page, out var known) && known.VariantKey == product.VariantKey));
+    }
+
     /// <summary>
     /// Products of other crafts at the station that are not in the shown recipe: first the ones of the product's type,
     /// then the ones whose recipe shares an item with the shown one, then the rest, each part shuffled.
@@ -366,7 +376,13 @@ internal sealed partial class CraftSource : IQuestionSource
             .Select(other => other.Product.PageId)
             .ToHashSet();
         // An item of the recipe is no answer: a craft does not give one of its own inputs, so it would be easy to rule out.
-        var others = products.Where(item => item.PageId != product.PageId && !shownPages.Contains(item.PageId)).ToArray();
+        var shownVariants = shown
+            .Select(item => item.PageId is { } page && context.Items.TryGetValue(page, out var known) ? known.VariantKey : null)
+            .Where(key => key is not null)
+            .ToHashSet();
+        var others = products
+            .Where(item => item.PageId != product.PageId && !shownPages.Contains(item.PageId) && !shownVariants.Contains(item.VariantKey))
+            .ToArray();
         var sameType = others.Where(item => item.Type == product.Type).ToList();
         var related = others.Where(item => item.Type != product.Type && sharing.Contains(item.PageId)).ToList();
         var rest = others.Where(item => item.Type != product.Type && !sharing.Contains(item.PageId)).ToList();

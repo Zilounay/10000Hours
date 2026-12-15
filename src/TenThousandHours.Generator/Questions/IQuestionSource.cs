@@ -36,6 +36,13 @@ public sealed class QuestionKind
 
     public string Name { get; }
 
+    /// <summary>How many turns this kind gets per round of its group, relative to the others (default 1).</summary>
+    public int Weight { get; private init; } = 1;
+
+    /// <summary>The same kind with more turns in its group: a small pool should not come back as often as a big one.</summary>
+    public QuestionKind WithWeight(int weight) =>
+        weight < 1 ? throw new ArgumentOutOfRangeException(nameof(weight)) : new QuestionKind(Name, _walk, _ask) { Weight = weight };
+
     public int PoolSize => _walk.Size;
 
     /// <param name="name">For tests and debugging.</param>

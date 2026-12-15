@@ -22,7 +22,13 @@ internal sealed partial class HideoutSource : IQuestionSource
         var levels = catalog.HideoutLevels.Where(level => level.Usable).ToArray();
         return
         [
-            new QuestionGroup("hideout", [BuildCount(catalog, levels), BuildMoney(levels), BuildRequirement(catalog, levels)])
+            new QuestionGroup("hideout",
+            [
+                // Weighted by pool size (about 290, 28 and 14 subjects): 4:1:1, so the small pools do not repeat daily.
+                BuildCount(catalog, levels).WithWeight(4),
+                BuildMoney(levels),
+                BuildRequirement(catalog, levels)
+            ])
         ];
     }
 
