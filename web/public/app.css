@@ -187,6 +187,11 @@ a.game-button:focus-visible {
   gap: 0.5rem;
 }
 
+.players {
+  margin-right: 0.35rem;
+  color: #8f9bb0;
+}
+
 .dot {
   width: 0.65rem;
   height: 0.65rem;

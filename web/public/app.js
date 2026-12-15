@@ -41,6 +41,7 @@ const ui = {
   questionIdStatus: byId("question-id-status"),
   countdown: byId("countdown"),
   info: byId("info"),
+  players: byId("players"),
   answers: [...document.querySelectorAll(".answer-choice")].map((button) => ({
     button,
     image: button.querySelector(".answer-image"),
@@ -233,6 +234,7 @@ function settle(vote) {
 
 let vote = null; // { round, choice, correct, sent, settled }
 let results = null; // { r, counts, players }
+let playerCount = null; // from "hello" and every "results"; null until the room has said
 
 function setStatus(state, label) {
   if (ui.dot.dataset.state === state) return;
@@ -265,6 +267,7 @@ function onMessage(data) {
   if (message?.t === "hello" && Number.isFinite(message.now)) {
     serverOffset = message.now - Date.now();
     synced = helloSeen = true;
+    if (Number.isFinite(message.players)) playerCount = message.players;
     setStatus("connected", "Connected");
     // A new socket has no vote yet: send the current one again.
     if (vote) {
@@ -273,6 +276,7 @@ function onMessage(data) {
     }
   } else if (message?.t === "results" && Array.isArray(message.counts)) {
     results = message;
+    if (Number.isFinite(message.players)) playerCount = message.players;
   } else {
     return;
   }
@@ -390,9 +394,10 @@ function renderPhase(view, round, elapsed) {
   });
 
   let info = "";
-  if (counts) info = results.players === 1 ? "1 player" : `${results.players} players`;
-  else if (ui.dot.dataset.state === "offline") info = "Reconnecting to the vote room…";
+  if (ui.dot.dataset.state === "offline") info = "Reconnecting to the vote room…";
   setText(ui.info, info);
+  const online = ui.dot.dataset.state === "connected" && playerCount !== null;
+  setText(ui.players, online ? (playerCount === 1 ? "1 player" : `${playerCount} players`) : "– players");
 }
 
 // ---------- Question ID ----------
