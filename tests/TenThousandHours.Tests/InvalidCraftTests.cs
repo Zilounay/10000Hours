@@ -555,6 +555,31 @@ public sealed class InvalidCraftTests
         Assert.True(checkedQuestions > 20);
     }
 
+    [Fact]
+    public void A_craft_whose_product_is_also_an_input_or_tool_is_never_a_subject_and_no_answer_is_in_the_recipe()
+    {
+        var plain = CraftInto(Catalog()).PoolSize;
+        var catalog = Catalog(
+            Craft("wb-refill", "Workbench", MedPart, Row(MedPart, 1), Row(Gizmo, 3)),
+            Craft("wb-repair", "Workbench", 101, Row(OtherGizmo, 2), Row(101, 1, tool: true)));
+        var kind = CraftInto(catalog);
+        Assert.Equal(plain, kind.PoolSize);
+        for (var index = 0; index < kind.PoolSize; index++)
+        {
+            for (var seed = 0; seed < 50; seed++)
+            {
+                var question = kind.Ask(index, new Random(seed));
+                if (question is null)
+                {
+                    continue;
+                }
+
+                var shown = question.Recipe!.Select(part => part.ItemPageId).ToHashSet();
+                Assert.DoesNotContain(question.Answers, answer => answer.ItemPageId is { } page && shown.Contains(page));
+            }
+        }
+    }
+
     /// <summary>The shown recipe is the craft with one count changed, one item swapped, one dropped or one added.</summary>
     private static bool IsOneChange(IReadOnlyList<RecipeItem> real, IReadOnlyList<RecipePart> shown)
     {
